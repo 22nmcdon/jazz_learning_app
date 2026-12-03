@@ -1,0 +1,443 @@
+#include "jazz/core/Drill.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace jazz::core
+{
+
+namespace
+{
+    /*  What the drill requires, what it accepts as colour, and what the
+        alteration rule is - all read off the **symbol**.
+
+        **Not read off `idiomaticVoicings`' slot patterns**, and that distinction
+        is what this rule was got wrong on. The generator builds 3-7-9 and
+        7-3-13 and has no slot for an 11th at all, so holding a player to the
+        generator's slots rejects `Bb-F-C` over Gm11 - 3-7-11, awkward and
+        real. Keeping the question on the symbol also means the generator's
+        blind spots limit only what the app can *suggest*, never what it
+        accepts.
+    */
+    struct WhatIsAskedFor
+    {
+        std::vector<ChordTone> required;     ///< all of these must sound
+        std::vector<ChordTone> tensions;     ///< at least one, when non-empty
+        std::vector<ChordTone> alterations;  ///< at least one, when non-empty
+    };
+
+    /*  Whether the symbol names a natural 11th, which is what lets its 3rd go.
+
+        On an `Fm11` the 11th sits a tone above the 3rd and takes over its
+        function, and on a dominant 11th the two actively clash - which is why
+        `C11` is played as `C9sus4` by almost everybody. So the quartal voicing
+        `F C G Bb Eb` is a real Fm11 with no 3rd in it. A `#11` does **not**
+        count: it colours the chord rather than standing in for the 3rd.
+    */
+    bool namesAnEleventh (const ChordSymbol& chord)
+    {
+        for (const auto& tone : chord.chordTones())
+            if (tone.label == "11")
+                return true;
+
+        return false;
+    }
+
+    WhatIsAskedFor askedFor (const DrillTask& task)
+    {
+        WhatIsAskedFor asked;
+
+        /*  The 3rd is a guide tone and normally required. It is let go in one
+            stated case: the looseness setting is on **and** the symbol names an
+            11th to take its place. That is the only omission on the list that
+            is not already covered by the root and fifth rules below, and the
+            list is deliberately short - what is commonly omitted per quality
+            wants researching rather than guessing, and the counterexamples in
+            `DrillTests.cpp` are where each answer lands.
+
+            Note what this never does: a Gm7 on a Gm11 drill still fails in
+            either setting, because dropping every tension the symbol names is
+            the symbol's content going missing rather than a convention. */
+        const auto thirdMayGo = task.allowExtraExtensions && namesAnEleventh (task.chord);
+
+        /*  The guide tones are the chord - the 3rd and 7th, or the 6th where
+            that is what the symbol puts in the seventh's place. `guideTones()`
+            is the engine's own answer and is not second-guessed here. */
+        for (const auto& tone : task.chord.guideTones())
+        {
+            if (thirdMayGo && tone.role == ChordToneRole::third)
+                continue;
+
+            asked.required.push_back (tone);
+        }
+
+        for (const auto& tone : task.chord.chordTones())
+        {
+            if (tone.role == ChordToneRole::root)
+            {
+                // Exactly when the shape puts a root underneath.
+                if (VoicingAnalyzer::expectsRoot (task.shape))
+                    asked.required.push_back (tone);
+
+                continue;
+            }
+
+            //  An altered fifth is the symbol's point; a natural one is filler,
+            //  which is the judgment the builder itself makes when it uses the
+            //  5th to fill a slot that collapsed.
+            if (tone.role == ChordToneRole::fifth)
+            {
+                if (tone.essential)
+                    asked.required.push_back (tone);
+
+                continue;
+            }
+
+            if (tone.role != ChordToneRole::extension)
+                continue;   // a guide tone, required above
+
+            asked.tensions.push_back (tone);
+
+            if (tone.essential)
+                asked.alterations.push_back (tone);
+        }
+
+        return asked;
+    }
+
+    bool sounded (const ChordSymbol& chord, const Voicing& played, const ChordTone& tone)
+    {
+        return played.containsPitchClass (toPitchClass (chord.root() + tone.semitones));
+    }
+
+    /*  The tone half of the verdict, with no words attached.
+
+        Factored out because the example filter needs the same answer, and two
+        copies of this rule is the likeliest way for the app to end up
+        suggesting a voicing that fails its own drill - which is exactly what
+        the invariant test caught when the examples went unfiltered.
+    */
+    struct ToneVerdict
+    {
+        bool spellsTheChord {};
+        std::vector<std::string> missing;
+        std::vector<std::string> extra;
+    };
+
+    ToneVerdict tonesOf (const DrillTask& task, const Voicing& played)
+    {
+        ToneVerdict verdict;
+
+        if (played.isEmpty())
+            return verdict;
+
+        const auto wants = askedFor (task);
+
+        for (const auto& tone : wants.required)
+            if (! sounded (task.chord, played, tone))
+                verdict.missing.push_back (tone.label);
+
+        const auto anyOf = [&] (const std::vector<ChordTone>& of)
+        {
+            for (const auto& tone : of)
+                if (sounded (task.chord, played, tone))
+                    return true;
+
+            return of.empty();
+        };
+
+        /*  A tension, and an alteration where the symbol has one. Named as what
+            is missing rather than as a rule number: "Gm11 wants the 9 or the
+            11" is something a player can act on. */
+        if (! anyOf (wants.tensions))
+        {
+            for (const auto& tone : wants.tensions)
+                verdict.missing.push_back (tone.label);
+        }
+        else if (! anyOf (wants.alterations))
+        {
+            for (const auto& tone : wants.alterations)
+                verdict.missing.push_back (tone.label);
+        }
+
+        //  Tensions the symbol does not name. Its own check, because the
+        //  analyser's `outsideNotes` only catches notes outside the chord *and*
+        //  its scale: a 13th over a Gm7 is in D dorian, so the analyser calls it
+        //  good colour and a strict drill has to see it anyway.
+        for (const auto pitchClass : played.pitchClasses())
+            if (! task.chord.containsPitchClass (pitchClass))
+                verdict.extra.push_back (intervalLabel (ascendingInterval (task.chord.root(), pitchClass),
+                                                        task.chord.hasMinorThird()));
+
+        verdict.spellsTheChord = verdict.missing.empty()
+                              && (task.allowExtraExtensions || verdict.extra.empty());
+
+        return verdict;
+    }
+
+    /** The whole verdict, wordlessly - what the example filter asks. */
+    bool meets (const DrillTask& task, const Voicing& played)
+    {
+        return ! played.isEmpty()
+            && tonesOf (task, played).spellsTheChord
+            && VoicingAnalyzer::classify (played, task.chord) == task.shape;
+    }
+
+    std::string listOf (const std::vector<std::string>& labels)
+    {
+        std::string out;
+
+        for (std::size_t i = 0; i < labels.size(); ++i)
+        {
+            if (i > 0)
+                out += i + 1 == labels.size() ? " or the " : ", the ";
+
+            out += labels[i];
+        }
+
+        return out;
+    }
+}
+
+DrillReading readDrill (const DrillTask& task, const Voicing& played)
+{
+    DrillReading reading;
+
+    if (played.isEmpty())
+    {
+        reading.summary = "Play " + task.chord.toString() + " as a "
+                        + voicingTypeName (task.shape) + ".";
+        return reading;
+    }
+
+    /*  What the player played, named on its own terms and before anything is
+        said about what was wanted. Somebody who meant a Gm9 should be told they
+        played a Gm9, not only that an 11th is missing from something else. */
+    ChordIdentifier::Options naming;
+    naming.maxCandidates = 1;
+
+    const auto names = ChordIdentifier (naming).identify (played);
+
+    if (! names.empty())
+        reading.played = names.front().chord.toString();
+
+    /*  And what the asked-for chord makes of it. `practiseType` is what turns
+        the analyser from "does this work on a chart" into "is this the shape we
+        are drilling", and it is set for every drill because a `DrillTask`
+        cannot be built without a shape. */
+    VoicingAnalyzer::Options how;
+    how.practiseType = task.shape;
+    how.includeExamples = true;
+
+    const auto analysis = VoicingAnalyzer (how).analyse (played, task.chord);
+
+    reading.score = analysis.score;
+    reading.isTheShape = analysis.matchesStyle;
+    reading.outside = analysis.outsideNotes;
+    reading.examples = analysis.examples;
+
+    for (const auto& finding : analysis.findings)
+        reading.said.push_back (finding.message);
+
+    const auto tones = tonesOf (task, played);
+
+    reading.missing = tones.missing;
+    reading.extra = tones.extra;
+
+    /*  `outside` is the analyser's stricter complaint - outside the chord *and*
+        its scale, rather than merely unnamed - and either bars the chord from
+        being spelled. */
+    reading.spellsTheChord = tones.spellsTheChord && reading.outside.empty();
+
+    //  The summary says the three things in the order a player wants them: what
+    //  they played, whether it was what was asked for, and what is in the way.
+    const auto asked = task.chord.toString();
+
+    if (reading.met())
+    {
+        reading.summary = "That is " + asked + ", as a " + voicingTypeName (task.shape) + ".";
+
+        /*  Met with no 3rd in it: the quartal voicing. Worth naming rather than
+            passing silently, because on its own the same notes are a different
+            chord - and `ChordIdentifier` has already worked out which, with no
+            chart and no context, which is exactly the reading a player would
+            get from somebody looking over their shoulder. Saying both is the
+            teaching, and saying what would settle it is the useful half. */
+        const auto third = task.chord.guideTones();
+        const auto missingThird = std::any_of (third.begin(), third.end(),
+                                               [&] (const ChordTone& tone)
+                                               {
+                                                   return tone.role == ChordToneRole::third
+                                                       && ! sounded (task.chord, played, tone);
+                                               });
+
+        if (missingThird)
+        {
+            reading.summary += " No 3rd";
+
+            if (! reading.played.empty() && reading.played != asked)
+                reading.summary += ", so on its own it reads as " + reading.played;
+
+            reading.summary += " - a common way to voice it, and the 3rd would settle it.";
+        }
+    }
+    else if (! reading.missing.empty())
+    {
+        reading.summary = (reading.played.empty() ? "That" : "That is " + reading.played)
+                        + " - " + asked + " wants the " + listOf (reading.missing) + ".";
+    }
+    else if (! reading.extra.empty() && ! task.allowExtraExtensions)
+    {
+        reading.summary = (reading.played.empty() ? "That" : "That is " + reading.played)
+                        + " - the " + listOf (reading.extra) + " is not in " + asked + ".";
+    }
+    else if (! reading.spellsTheChord)
+    {
+        reading.summary = "There are notes in that which " + asked + " does not have.";
+    }
+    else
+    {
+        reading.summary = "Those notes are " + asked + ", but that is a "
+                        + voicingTypeName (analysis.type) + " and this drill is on "
+                        + voicingTypeName (task.shape) + "s.";
+    }
+
+    /*  **The examples are filtered, and that is not a tidy-up.** They arrive
+        from `idiomaticVoicings`, which builds a fixed slot pattern per shape and
+        knows nothing about which tensions the symbol names - measured, half of
+        what it offers fails a strict drill. Showing those would hand the player
+        a voicing and then mark it wrong, which is the one thing this must not
+        do, and an invariant test asserts it cannot.
+
+        When nothing survives, that is the honest answer and the shell says so:
+        no stock voicing of this chord in this shape satisfies the drill.
+        `voicingsWithin` is what will fill that gap, by searching rather than
+        looking up. */
+    if (reading.met())
+    {
+        reading.examples.clear();   // nothing to suggest to somebody who just played it
+    }
+    else
+    {
+        std::vector<Voicing> usable;
+
+        for (const auto& example : reading.examples)
+            if (meets (task, example))
+                usable.push_back (example);
+
+        reading.examples = std::move (usable);
+    }
+
+    return reading;
+}
+
+namespace
+{
+    /*  Round the keys the way a player practises them - down in fourths, which
+        is the cycle every ii-V-I exercise walks. Written out rather than
+        computed from a step so the order is the one on the page.  */
+    const std::vector<int>& inFourths()
+    {
+        static const std::vector<int> roots { 0, 5, 10, 3, 8, 1, 6, 11, 4, 9, 2, 7 };
+        return roots;
+    }
+
+    DrillTask taskOf (const std::string& symbol, VoicingType shape, int semitones = 0)
+    {
+        DrillTask task;
+        const auto chord = ChordSymbol::parse (symbol);
+
+        /*  The catalogue is written in this file, so a symbol that will not
+            parse is a typo here rather than anything a caller did. It comes out
+            as a drill on the chord it did parse as, which is nothing - caught
+            by the test that every task in every set carries a chord.  */
+        if (chord.has_value())
+            task.chord = semitones == 0 ? *chord : chord->transposed (semitones);
+
+        task.shape = shape;
+        return task;
+    }
+}
+
+const std::vector<DrillSet>& drillSets()
+{
+    static const std::vector<DrillSet> catalogue = []
+    {
+        std::vector<DrillSet> built;
+
+        {
+            /*  The first thing anybody learns, and the reason `rootless` is the
+                default shape: a ii-V-I in the left hand with the root left to
+                the bass. Four keys rather than twelve - a set you finish is
+                worth more than one you abandon, and the key cycle is the same
+                either way.  */
+            DrillSet set;
+            set.key = "rootless-ii-v-i";
+            set.name = "Rootless ii-V-I";
+            set.summary = "The left hand's ii-V-I, round four keys. No root - that is the "
+                          "bass player's note.";
+
+            for (auto i = 0; i < 4; ++i)
+            {
+                const auto step = inFourths()[static_cast<std::size_t> (i)];
+                set.tasks.push_back (taskOf ("Dm7", VoicingType::rootlessLeftHand, step));
+                set.tasks.push_back (taskOf ("G7", VoicingType::rootlessLeftHand, step));
+                set.tasks.push_back (taskOf ("Cmaj7", VoicingType::rootlessLeftHand, step));
+            }
+
+            built.push_back (set);
+        }
+
+        {
+            /*  Minor elevenths, which is where the difference between this and
+                `VoicingAnalyzer` alone shows: an 11th is not essential to the
+                chord's identity, so only a drill asks for it.  */
+            DrillSet set;
+            set.key = "rootless-11ths";
+            set.name = "Minor 11ths";
+            set.summary = "A minor 11th in the left hand, round four keys. The 11th is the "
+                          "whole point of the symbol, so it has to be there.";
+
+            for (auto i = 0; i < 4; ++i)
+                set.tasks.push_back (taskOf ("Gm11", VoicingType::rootlessLeftHand,
+                                             inFourths()[static_cast<std::size_t> (i)]));
+
+            built.push_back (set);
+        }
+
+        {
+            /*  Two hands, where an altered dominant's alterations actually
+                sound. Rich rather than plain is `idiomaticVoicings`' business;
+                what this set states is the shape and the symbols.  */
+            DrillSet set;
+            set.key = "two-handed-altered";
+            set.name = "Altered dominants, two hands";
+            set.summary = "Guide tones under colour, across both hands - the shape an "
+                          "altered dominant needs to be heard in.";
+
+            for (const auto* symbol : { "G7alt", "G7#9", "G7b13", "G13#11" })
+                for (auto i = 0; i < 2; ++i)
+                    set.tasks.push_back (taskOf (symbol, VoicingType::twoHandedRootless,
+                                                 inFourths()[static_cast<std::size_t> (i)]));
+
+            built.push_back (set);
+        }
+
+        return built;
+    }();
+
+    return catalogue;
+}
+
+const DrillSet& drillSetFor (std::string_view key)
+{
+    const auto& catalogue = drillSets();
+
+    for (const auto& set : catalogue)
+        if (set.key == key)
+            return set;
+
+    return catalogue.front();
+}
+
+} // namespace jazz::core

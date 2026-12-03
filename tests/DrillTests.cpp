@@ -1,0 +1,303 @@
+#include "TestFramework.h"
+#include "jazz/core/Drill.h"
+
+#include <algorithm>
+#include <string>
+
+using namespace jazz::core;
+
+namespace
+{
+    ChordSymbol chordFrom (const std::string& text)
+    {
+        const auto chord = ChordSymbol::parse (text);
+        CHECK (chord.has_value());
+        return *chord;
+    }
+
+    DrillTask taskFor (const std::string& symbol, VoicingType shape,
+                       bool allowExtras = false)
+    {
+        DrillTask task;
+        task.chord = chordFrom (symbol);
+        task.shape = shape;
+        task.allowExtraExtensions = allowExtras;
+        return task;
+    }
+
+    bool mentions (const DrillReading& reading, const std::string& label)
+    {
+        return std::find (reading.missing.begin(), reading.missing.end(), label)
+               != reading.missing.end();
+    }
+
+    /*  Gm11 is G Bb D F A C. The notes used below, so the voicings read as
+        music rather than as numbers:
+            G3 55   Bb3 58   C4 60   D4 62   F4 65   A4 69   C5 72   */
+    const DrillReading read (const std::string& symbol, VoicingType shape,
+                             std::vector<int> notes, bool allowExtras = false)
+    {
+        return readDrill (taskFor (symbol, shape, allowExtras),
+                          Voicing::fromNotes (std::move (notes)));
+    }
+}
+
+//==============================================================================
+/*  **The counterexample list.** One row per voicing somebody has actually
+    played, with what it is and why it reads the way it does.
+
+    It exists because the rule above it was got wrong three times in one
+    sitting, and every wrong version died to a voicing produced from memory in
+    seconds rather than to anything a sweep found. A sweep proves the rule is
+    consistent with the generator; only a player proves it is consistent with
+    the music. Each future disagreement adds a row here rather than a rewrite.
+*/
+TEST ("the counterexamples: voicings a player named, and what they read as")
+{
+    //  3-7-11, awkward to play and definitely real. This is the one that killed
+    //  the version of the rule that read the generator's slot patterns as the
+    //  pass mark - no shape pattern has an 11th in it, so B flat - F - C was
+    //  rejected while being a voicing somebody plays.
+    CHECK (read ("Gm11", VoicingType::rootlessLeftHand, { 58, 65, 72 }).met());
+
+    //  The same voicing with the 7th underneath, which is how the other hand
+    //  shape of it falls: 7-3-11.
+    CHECK (read ("Gm11", VoicingType::rootlessLeftHand, { 53, 58, 60 }).met());
+
+    //  3-7-9, the A form, and what `idiomaticVoicings` offers first. The rule
+    //  that demanded every named tone rejected this one - the app's own
+    //  suggestion - which is how that version was caught.
+    CHECK (read ("Gm11", VoicingType::rootlessLeftHand, { 58, 65, 69 }).met());
+}
+
+TEST ("the counterexamples: two-handed Fm11 voicings, as played")
+{
+    /*  Four spread voicings of Fm11 played at a piano and written down. They
+        matter because the first sweep that produced a count was scoped to 3-5
+        notes inside a tenth, and every one of these is six to ten notes across
+        two hands - so none of them was in it, and the number it produced was
+        answering a narrower question than it looked like.
+
+        Each is judged in the shape it classifies as, which is what a drill on
+        that shape would have asked for.
+    */
+    const auto inItsOwnShape = [] (const std::string& symbol, std::vector<int> notes,
+                                   bool allowExtras = false)
+    {
+        const auto chord = chordFrom (symbol);
+        const auto voicing = Voicing::fromNotes (std::move (notes));
+
+        DrillTask task;
+        task.chord = chord;
+        task.shape = VoicingAnalyzer::classify (voicing, chord);
+        task.allowExtraExtensions = allowExtras;
+
+        return readDrill (task, voicing);
+    };
+
+    //  F C G Ab Bb Eb G - a wide solo voicing with the 3rd in it.
+    CHECK (inItsOwnShape ("Fm11", { 41, 48, 55, 56, 58, 63, 67 }).met());
+
+    //  F Eb G Ab Bb C - much less of a spread, root position.
+    CHECK (inItsOwnShape ("Fm11", { 41, 51, 55, 56, 58, 60 }).met());
+
+    //  F Bb Ab C Eb C Eb G Bb C - ten notes, 43 semitones.
+    CHECK (inItsOwnShape ("Fm11", { 41, 46, 56, 60, 63, 72, 75, 79, 82, 84 }).met());
+
+    /*  **The quartal one, and the reason the looseness setting covers
+        omissions.** F C G Bb Eb G Bb has no Ab: it is exactly F9sus4, and Fm11
+        without its 3rd. Strictly it is not the chord that was asked for, and
+        `ChordIdentifier` says so with no prompting. Loosely it is one of the
+        commonest ways to voice an m11, because the 11th stands in for the 3rd.
+
+        Both readings are true, so the app gives both: the setting decides
+        whether it counts, and the sentence says what it also reads as either
+        way. */
+    const auto strictly = inItsOwnShape ("Fm11", { 41, 48, 55, 58, 63, 67, 70 });
+
+    CHECK (! strictly.met());
+    CHECK (mentions (strictly, "b3"));
+
+    const auto loosely = inItsOwnShape ("Fm11", { 41, 48, 55, 58, 63, 67, 70 }, true);
+
+    CHECK (loosely.met());
+    CHECK (loosely.summary.find ("No 3rd") != std::string::npos);
+}
+
+TEST ("the 3rd goes only where an 11th takes its place")
+{
+    /*  The omission list is deliberately short. Loosening lets the 3rd go on a
+        chord that names an 11th - where it is standard - and nowhere else, so
+        a Gm7 missing its 3rd is still a Gm7 missing its 3rd.
+
+        What is commonly omitted, per quality, wants researching rather than
+        guessing. This is the line as it stands, and the counterexamples above
+        are how it moves. */
+    //  Bb F A over Gm7 with no 3rd would be... the 3rd of Gm7 *is* Bb, so drop
+    //  it: D F A is 5-b7-9, no third, on a chord that names no 11th.
+    CHECK (! read ("Gm7", VoicingType::rootlessLeftHand, { 62, 65, 69 }, true).met());
+
+    //  And a Gm7 on a Gm11 drill still fails loosely: dropping every tension
+    //  the symbol names is not an omission convention.
+    CHECK (! read ("Gm11", VoicingType::rootlessLeftHand, { 58, 62, 65 }, true).met());
+}
+
+TEST ("a drill asks for the chord that is written, not the one nearby")
+{
+    //  A Gm7 is not a Gm11: 3-5-7 sounds no tension at all, and the missing
+    //  tension is missing information rather than a matter of taste.
+    const auto asGm7 = read ("Gm11", VoicingType::rootlessLeftHand, { 58, 62, 65 });
+
+    CHECK (! asGm7.met());
+    CHECK (! asGm7.spellsTheChord);
+    CHECK (asGm7.isTheShape);              // the shape was right; the chord was not
+    CHECK (mentions (asGm7, "9"));
+    CHECK (mentions (asGm7, "11"));
+}
+
+TEST ("and not the one with more in it, until extensions are allowed")
+{
+    //  3-7-9 over a Gm7 drill: the 9th is a tension Gm7 does not name.
+    const auto strict = read ("Gm7", VoicingType::rootlessLeftHand, { 58, 65, 69 });
+
+    CHECK (! strict.met());
+    CHECK (! strict.extra.empty());
+
+    const auto loosened = read ("Gm7", VoicingType::rootlessLeftHand, { 58, 65, 69 }, true);
+
+    CHECK (loosened.met());
+}
+
+TEST ("the loosening goes one way only")
+{
+    /*  Allowing extensions must never let a chord with *less* in it count. A
+        Gm7 over a Gm11 drill is still a Gm7 however the box is set, because
+        what is wrong with it is an absence. */
+    CHECK (! read ("Gm11", VoicingType::rootlessLeftHand, { 58, 62, 65 }, true).met());
+}
+
+TEST ("the right chord in the wrong shape is said to be exactly that")
+{
+    //  G Bb D F A C - a textbook Gm11 stacked in thirds from the root, which
+    //  spells the chord perfectly and is not how anybody voices it.
+    const auto stacked = read ("Gm11", VoicingType::rootlessLeftHand,
+                               { 55, 58, 62, 65, 69, 72 });
+
+    CHECK (stacked.spellsTheChord);        // every note of it is in the chord
+    CHECK (! stacked.isTheShape);          // but the root is underneath
+    CHECK (! stacked.met());
+    CHECK (stacked.summary.find ("rootless") != std::string::npos);
+}
+
+TEST ("an altered chord wants its alteration, not any old tension")
+{
+    //  G7#9 is G B D F A#. The #9 is the whole point of the symbol.
+    CHECK (read ("G7#9", VoicingType::rootlessLeftHand, { 59, 65, 70 }).met());
+
+    //  The same shape with a natural 9th is a G9, and the A is a tension G7#9
+    //  does not name.
+    const auto natural = read ("G7#9", VoicingType::rootlessLeftHand, { 59, 65, 69 });
+
+    CHECK (! natural.met());
+}
+
+TEST ("an altered fifth is required where a natural one is not")
+{
+    /*  The engine's `essential` flag draws this line, not a list here: a
+        natural 5th is the first note out of any voicing and says nothing the
+        root does not, while an altered one is what the symbol exists for. */
+    auto hasFifth = [] (const std::string& symbol)
+    {
+        for (const auto& tone : chordFrom (symbol).chordTones())
+            if (tone.role == ChordToneRole::fifth)
+                return tone.essential;
+
+        return false;
+    };
+
+    CHECK (hasFifth ("C7#9#5"));     // required
+    CHECK (! hasFifth ("Gm11"));     // filler
+}
+
+TEST ("nothing played is the question, not a failure")
+{
+    const auto quiet = read ("Gm11", VoicingType::rootlessLeftHand, {});
+
+    CHECK (! quiet.met());
+    CHECK (quiet.missing.empty());
+    CHECK (quiet.summary.find ("Gm11") != std::string::npos);
+}
+
+TEST ("a reading names what was played before it says what was wanted")
+{
+    //  The player's own answer first: somebody who meant a Gm9 should be told
+    //  they played a Gm9, not only that something is missing from a Gm11.
+    const auto reading = read ("Gm11", VoicingType::rootlessLeftHand, { 58, 62, 65 });
+
+    CHECK (! reading.played.empty());
+}
+
+//==============================================================================
+TEST ("every drill set is filled in, and every task carries a real chord")
+{
+    CHECK (! drillSets().empty());
+
+    for (const auto& set : drillSets())
+    {
+        CHECK (! set.key.empty());
+        CHECK (! set.name.empty());
+        CHECK (! set.summary.empty());
+        CHECK (! set.tasks.empty());
+
+        for (const auto& task : set.tasks)
+        {
+            //  A symbol that would not parse comes out as the default-constructed
+            //  chord, so this is what catches a typo in the catalogue.
+            CHECK (! task.chord.toString().empty());
+            CHECK (task.chord.chordTones().size() >= 3);
+        }
+    }
+}
+
+TEST ("a drill set key nobody has puts a drill up anyway")
+{
+    CHECK_EQ (drillSetFor ("no-such-set").key, drillSets().front().key);
+    CHECK_EQ (drillSetFor (drillSets().back().key).key, drillSets().back().key);
+}
+
+TEST ("every example a reading offers passes the task it was offered for")
+{
+    /*  The invariant that would have caught the first version of this rule
+        before a sweep did: the app must never hand a player a voicing and then
+        mark it wrong. Every example a failing reading suggests is run back
+        through the same task it was suggested for.
+
+        This is the drill's half of the promise `VoicingAnalyzerTests` makes
+        about `idiomaticVoicings` classifying as the type it was offered for.
+    */
+    const char* symbols[] = { "Gm7", "Gm9", "Gm11", "Cmaj7", "C6", "G7", "G7#9",
+                              "Gm7b5", "GmMaj7", "G7sus4" };
+    const VoicingType shapes[] = { VoicingType::rootlessLeftHand,
+                                   VoicingType::twoHandedRootless,
+                                   VoicingType::rootPosition };
+
+    auto offered = 0;
+
+    for (const auto* symbol : symbols)
+        for (auto shape : shapes)
+        {
+            const auto task = taskFor (symbol, shape);
+
+            //  A deliberately poor attempt, to make the reading offer examples.
+            const auto reading = readDrill (task, Voicing::fromNotes ({ 60 }));
+
+            for (const auto& example : reading.examples)
+            {
+                ++offered;
+                CHECK (readDrill (task, example).met());
+            }
+        }
+
+    //  And it was not vacuous: examples really were offered.
+    CHECK (offered > 0);
+}
