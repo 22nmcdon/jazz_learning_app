@@ -445,8 +445,18 @@ TEST ("every voicing offered for a shape is read back as that shape")
 {
     // Otherwise "show me one" hands the player a voicing the analyser then marks
     // as the wrong shape.
+    //
+    // **The seventh-less qualities are in this list because they were not, and
+    // every one of them was broken.** `seventhOf` answers 9 for a chord with no
+    // seventh - right for a 6th chord, whose 6 is a real chord tone taking that
+    // slot, and wrong for a triad, which has neither. So a "shell voicing" of C
+    // came out `C E A`: a C6 voicing, not a C shell, and it classified as root
+    // position. Twelve voicings across six qualities, invisible because this
+    // sweep had no triad in it - augmented harmony arrived with L21 and the
+    // voicing sweep was never widened to match.
     const char* symbols[] = { "Cmaj7", "Dm7", "G7", "G7alt", "Cm7b5", "C7sus4",
-                              "Ebmaj7", "Am7", "F#7b9", "Bbm6", "CmMaj7", "Adim7" };
+                              "Ebmaj7", "Am7", "F#7b9", "Bbm6", "CmMaj7", "Adim7",
+                              "C", "Cm", "C+", "Cdim", "Csus4", "C6", "Cm6" };
 
     const std::pair<VoicingType, int> types[] = {
         { VoicingType::shell,             48 },
@@ -467,6 +477,42 @@ TEST ("every voicing offered for a shape is read back as that shape")
                     CHECK_EQ (voicingTypeName (VoicingAnalyzer::classify (voicing, chord)),
                               voicingTypeName (entry.first));
     }
+}
+
+TEST ("a shape a chord cannot be voiced in is offered nothing, not something else")
+{
+    /*  The other half of the shell bug, and the assertion the sweep above was
+        missing: it only ever checked the voicings it was *given*, so a shape
+        built out of a note the chord does not have passed as long as it
+        classified right.
+
+        A shell is the root and the two guide tones by definition. A chord with
+        no seventh and no sixth has nothing to put in that slot, so it gets no
+        shell - an empty answer, which is a real one. It is not the same as a
+        chord with no voicings: every other shape still has something to offer,
+        because there the slot is colour and a 6th over a triad is ordinary
+        pianism rather than a wrong note.
+    */
+    for (const auto* symbol : { "C", "Cm", "C+", "Cdim", "Csus4" })
+    {
+        const auto chord = chordFrom (symbol);
+
+        CHECK (idiomaticVoicings (chord, VoicingType::shell, 48).empty());
+
+        //  And the plain root position of a triad is the triad, with no
+        //  invented seventh in it.
+        const auto rooted = idiomaticVoicings (chord, VoicingType::rootPosition, 48);
+        CHECK (! rooted.empty());
+
+        for (auto note : rooted.front().midiNotes)
+            CHECK (chord.containsPitchClass (toPitchClass (note)));
+    }
+
+    //  A 6th chord keeps its shell, because its 6 really is the chord tone that
+    //  slot wants - which is what makes this about the missing note rather than
+    //  about the missing seventh.
+    for (const auto* symbol : { "C6", "Cm6" })
+        CHECK (! idiomaticVoicings (chordFrom (symbol), VoicingType::shell, 48).empty());
 }
 
 TEST ("no suggested voicing asks for a stretch no hand has")

@@ -163,6 +163,29 @@ namespace
         return 10;
     }
 
+    /** Whether there is anything to put in a shape's seventh slot.
+
+        `seventhOf` answers 9 for a chord with no seventh, which is right for a
+        **6th** chord - its 6 is a real chord tone and takes the slot - and
+        wrong for anything else with no seventh. A plain triad has neither, so
+        the 9 it gets back is a 6th the chord does not contain: a shell of C
+        came out `C E A`, which is a C6 voicing and not a C shell at all. It
+        misclassified too, which is how it was found.
+
+        Both halves of that matter and they are not the same complaint. Adding a
+        6th to a triad is ordinary pianism where the slot is a **colour** slot -
+        a rootless 3-6-9 over a bare C is exactly what a player does, and those
+        shapes are left alone. It is only wrong where the slot is supposed to
+        hold a *chord tone*: the shell, which is defined as root-3rd-7th, and
+        root position's plain form.
+    */
+    bool hasASeventhSlot (const ChordSymbol& chord)
+    {
+        return chord.seventh() != SeventhType::none
+            || has (chord, Extension::six)
+            || has (chord, Extension::thirteen);
+    }
+
     /** Stacks the given root-relative offsets upwards, starting at @p anchorNote. */
     Voicing stack (const ChordSymbol& chord, const std::vector<int>& offsets, int anchorNote)
     {
@@ -711,6 +734,14 @@ std::vector<Voicing> idiomaticVoicings (const ChordSymbol& chord, VoicingType ty
             // swap in without losing one of the two notes that make it work, so
             // this is the one shape with no richer form: asking for colour here
             // gets the same two shells back.
+            //
+            // **A chord with no seventh and no sixth has no shell**, and none
+            // is offered rather than one built from a note it does not have.
+            // An empty answer is a real one here: a shape a chord cannot be
+            // voiced in is not the same as a chord with no voicings.
+            if (! hasASeventhSlot (chord))
+                break;
+
             voicings.push_back (stack (chord, { 0, third, seventh }, anchorNote));
             voicings.push_back (stack (chord, { 0, seventh, third }, anchorNote));
             break;
@@ -722,6 +753,17 @@ std::vector<Voicing> idiomaticVoicings (const ChordSymbol& chord, VoicingType ty
                 // tensions take the places the plain tones were holding.
                 voicings.push_back (stack (chord, distinctOffsets ({ 0, third, seventh, ninth }, fifth, 4), anchorNote));
                 voicings.push_back (stack (chord, { 0, fifth, seventh, third }, anchorNote));
+                break;
+            }
+
+            //  Root position's slots are chord tones, so the seventh is left
+            //  out rather than invented when the chord has none - a plain
+            //  triad is the root, the 3rd and the 5th. The ninth in the second
+            //  form is deliberate colour and stays either way.
+            if (! hasASeventhSlot (chord))
+            {
+                voicings.push_back (stack (chord, { 0, third, fifth }, anchorNote));
+                voicings.push_back (stack (chord, { 0, third, fifth, ninth }, anchorNote));
                 break;
             }
 
