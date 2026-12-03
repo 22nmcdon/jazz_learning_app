@@ -743,3 +743,157 @@ TEST ("every chord quality has a key and a name, and the keys are distinct")
     std::sort (keys.begin(), keys.end());
     CHECK (std::adjacent_find (keys.begin(), keys.end()) == keys.end());
 }
+
+//==============================================================================
+//  Searching for voicings rather than looking them up.
+
+TEST ("the search finds voicings the slot patterns cannot")
+{
+    /*  The reason this exists. `idiomaticVoicings` is a whitelist of about a
+        dozen slot patterns and **none of them has an 11th slot** - `grep
+        eleventh` over the builder finds nothing - so it can never offer an
+        Fm11 with an 11th in it, the tone the symbol is named for. The search
+        enumerates instead, so it can.
+    */
+    const auto fm11 = chordFrom ("Fm11");
+    const auto eleventh = toPitchClass (fm11.root() + 5);   // Bb over F
+
+    auto patternsHaveIt = false;
+
+    for (auto type : { VoicingType::shell, VoicingType::rootPosition,
+                       VoicingType::rootlessLeftHand, VoicingType::twoHandedRootless,
+                       VoicingType::spread, VoicingType::solo })
+        for (auto density : { VoicingDensity::plain, VoicingDensity::rich })
+            for (const auto& voicing : idiomaticVoicings (fm11, type, 53, density))
+                if (voicing.containsPitchClass (eleventh))
+                    patternsHaveIt = true;
+
+    CHECK (! patternsHaveIt);          // the gap this closes
+
+    VoicingSearch search;
+    search.most = 200;
+
+    auto searchHasIt = false;
+
+    for (const auto& voicing : voicingsWithin (fm11, search))
+        if (voicing.containsPitchClass (eleventh))
+            searchHasIt = true;
+
+    CHECK (searchHasIt);
+}
+
+TEST ("every voicing the search returns is one the search would accept")
+{
+    /*  Self-consistency, and the same shape of promise the drill makes about
+        its examples: whatever comes back has to survive the rules it was
+        found by. A ranking that smuggled a rejected voicing to the top would
+        be the "hands you one then marks it wrong" bug in another costume. */
+    for (const auto* symbol : { "Fm11", "Cmaj7", "G7alt", "Bbm6", "C+", "Adim7" })
+    {
+        const auto chord = chordFrom (symbol);
+
+        for (auto twoHands : { false, true })
+        {
+            VoicingSearch search;
+            search.twoHands = twoHands;
+            search.mostNotes = twoHands ? 7 : 5;
+            search.most = 24;
+
+            const auto found = voicingsWithin (chord, search);
+
+            for (const auto& voicing : found)
+            {
+                //  Only notes of the chord.
+                for (auto note : voicing.midiNotes)
+                    CHECK (chord.containsPitchClass (toPitchClass (note)));
+
+                //  The guide tones are there.
+                for (const auto& tone : chord.guideTones())
+                    CHECK (voicing.containsPitchClass (toPitchClass (chord.root() + tone.semitones)));
+
+                //  No doublings, which is on by default.
+                CHECK (voicing.doubledNotes().empty());
+
+                //  And it fits the hands it was searched for.
+                if (! twoHands)
+                    CHECK (voicing.spanInSemitones() <= search.reachSemitones);
+            }
+        }
+    }
+}
+
+TEST ("the search honours how many were asked for, and says nothing when nothing fits")
+{
+    const auto chord = chordFrom ("Fm11");
+
+    VoicingSearch five;
+    five.most = 5;
+    CHECK (voicingsWithin (chord, five).size() <= 5);
+
+    VoicingSearch none;
+    none.most = 0;
+    CHECK (voicingsWithin (chord, none).empty());
+
+    /*  A reach no hand has to be asked about: four notes of this chord cannot
+        be got inside three semitones, so the honest answer is nothing at all.
+        That is what tells a drill it is asking for the impossible. */
+    VoicingSearch tiny;
+    tiny.reachSemitones = 3;
+    tiny.fewestNotes = 4;
+    CHECK (voicingsWithin (chord, tiny).empty());
+}
+
+TEST ("a tighter reach never finds more than a wider one")
+{
+    /*  Monotonicity, which is the property the drill's satisfiability check
+        leans on: narrowing the hand can only ever take voicings away. */
+    const auto chord = chordFrom ("Cmaj7");
+
+    std::size_t previous = 0;
+
+    for (auto reach : { 9, 12, 14, 16, 19 })
+    {
+        VoicingSearch search;
+        search.reachSemitones = reach;
+
+        const auto found = countVoicingsWithin (chord, search);
+        CHECK (found >= previous);
+        previous = found;
+    }
+
+    CHECK (previous > 0);
+}
+
+TEST ("the quality bars prune, and the measurement is the point")
+{
+    /*  The funnel, asserted rather than only reported, because the number is
+        what the architecture was chosen on. Measured for Fm11 across two
+        hands: 28,043 voicings pass the facts alone - every note in the chord,
+        guide tones present, fits the hands, nothing muddy low down - and 2,001
+        survive all three quality bars.
+
+        That is a fourteenfold cut from rules alone, and it is **not** the few
+        hundred a player would actually use. Pruning works and does not
+        finish: ranking by what players really play is the part rules cannot
+        do, which is why the named catalogue comes next rather than more
+        heuristics. See `docs/DRILLS.md`.
+    */
+    const auto fm11 = chordFrom ("Fm11");
+
+    VoicingSearch facts;
+    facts.twoHands = true;
+    facts.mostNotes = 7;
+    facts.avoidDoublings = false;
+    facts.avoidWideGaps = false;
+    facts.guideToneAtTheBottom = false;
+
+    auto all = facts;
+    all.avoidDoublings = all.avoidWideGaps = all.guideToneAtTheBottom = true;
+
+    const auto loose = countVoicingsWithin (fm11, facts);
+    const auto tight = countVoicingsWithin (fm11, all);
+
+    CHECK (loose > 20000);              // the facts alone are not a filter
+    CHECK (tight < loose / 10);         // the bars are worth an order of magnitude
+    CHECK (tight > 500);                // and they do not finish the job
+}

@@ -861,4 +861,291 @@ std::vector<Voicing> idiomaticVoicings (const ChordSymbol& chord, VoicingType ty
     return voicings;
 }
 
+//==============================================================================
+namespace
+{
+    /*  The search's own rules, kept cheap on purpose.
+
+        `VoicingAnalyzer::analyse` is the richer judge and is not called here:
+        it works out a scale suggestion per voicing, and the search looks at
+        tens of thousands. Everything below is a comparison of integers, so the
+        whole sweep runs in the time one `analyse` would take.
+
+        That is a division of labour rather than a second opinion. These decide
+        *whether a voicing is worth offering*; the analyser decides *what to say
+        about one a player actually played*, which is a different question
+        asked far less often.
+    */
+
+    /** Below this, a third or closer turns to mud - the analyser's own
+        `lowIntervalLimit` default, and the same number for the same reason. */
+    constexpr int muddyBelow = 53;   // F3
+
+    bool everyNoteBelongs (const ChordSymbol& chord, const Voicing& voicing)
+    {
+        for (auto note : voicing.midiNotes)
+            if (! chord.containsPitchClass (toPitchClass (note)))
+                return false;
+
+        return true;
+    }
+
+    bool guideTonesPresent (const ChordSymbol& chord, const Voicing& voicing)
+    {
+        for (const auto& tone : chord.guideTones())
+            if (! voicing.containsPitchClass (toPitchClass (chord.root() + tone.semitones)))
+                return false;
+
+        return true;
+    }
+
+    bool muddyAtTheBottom (const Voicing& voicing)
+    {
+        for (std::size_t i = 1; i < voicing.midiNotes.size(); ++i)
+            if (voicing.midiNotes[i] < muddyBelow
+                && voicing.midiNotes[i] - voicing.midiNotes[i - 1] <= 4)
+                return true;
+
+        return false;
+    }
+
+    bool fitsTheHands (const Voicing& voicing, const VoicingSearch& search)
+    {
+        const auto span = voicing.spanInSemitones();
+
+        if (! search.twoHands)
+            return span <= search.reachSemitones;
+
+        /*  Two hands: the voicing is split at its widest gap, and each side has
+            to fall under one hand. That is where a player's hands actually go -
+            the hole in the middle is the gap between them. */
+        if (voicing.size() < 2)
+            return span <= search.reachSemitones;
+
+        auto widest = 0;
+        auto at = std::size_t { 1 };
+
+        for (std::size_t i = 1; i < voicing.midiNotes.size(); ++i)
+        {
+            const auto gap = voicing.midiNotes[i] - voicing.midiNotes[i - 1];
+
+            if (gap > widest)
+            {
+                widest = gap;
+                at = i;
+            }
+        }
+
+        const auto lower = voicing.midiNotes[at - 1] - voicing.midiNotes.front();
+        const auto upper = voicing.highestNote() - voicing.midiNotes[at];
+
+        return lower <= search.reachSemitones && upper <= search.reachSemitones;
+    }
+
+    bool hasAWideGap (const Voicing& voicing, bool twoHands)
+    {
+        auto wide = 0;
+
+        for (std::size_t i = 1; i < voicing.midiNotes.size(); ++i)
+            if (voicing.midiNotes[i] - voicing.midiNotes[i - 1] > semitonesPerOctave)
+                ++wide;
+
+        //  With two hands, one such gap is where the hands part company.
+        return wide > (twoHands ? 1 : 0);
+    }
+
+    bool aGuideToneIsLowest (const ChordSymbol& chord, const Voicing& voicing)
+    {
+        if (voicing.isEmpty())
+            return false;
+
+        const auto lowest = toPitchClass (voicing.lowestNote());
+
+        for (const auto& tone : chord.guideTones())
+            if (toPitchClass (chord.root() + tone.semitones) == lowest)
+                return true;
+
+        return false;
+    }
+
+    /** Accepted or not - the facts first, then whichever opinions are on. */
+    bool searchAccepts (const ChordSymbol& chord, const Voicing& voicing,
+                        const VoicingSearch& search)
+    {
+        if (! everyNoteBelongs (chord, voicing))      return false;
+        if (! guideTonesPresent (chord, voicing))     return false;
+        if (! fitsTheHands (voicing, search))         return false;
+        if (muddyAtTheBottom (voicing))               return false;
+
+        if (search.avoidDoublings && ! voicing.doubledNotes().empty())
+            return false;
+
+        /*  A hole bigger than an octave is a hole inside *one hand*. Two hands
+            need a gap between them by definition, so the rule is applied to
+            each half rather than to the whole - it was rejecting 8,500
+            perfectly ordinary two-handed voicings for having hands. */
+        if (search.avoidWideGaps && hasAWideGap (voicing, search.twoHands))
+            return false;
+
+        /*  A rootless voicing with the root underneath is a rooted voicing, and
+            the shape players reach for puts a guide tone there instead. Only
+            asked of voicings that leave the root out - with the root present it
+            belongs at the bottom, which is the opposite rule. */
+        if (search.guideToneAtTheBottom
+            && ! voicing.containsPitchClass (chord.root())
+            && ! aGuideToneIsLowest (chord, voicing))
+            return false;
+
+        return true;
+    }
+
+    /** Lower is better. Nothing here rejects; this only orders. */
+    int searchCost (const ChordSymbol& chord, const Voicing& voicing,
+                    const VoicingSearch& search)
+    {
+        auto cost = 0;
+
+        //  Tight intervals anywhere are worth a little; low down they are
+        //  already refused outright above.
+        for (std::size_t i = 1; i < voicing.midiNotes.size(); ++i)
+        {
+            const auto gap = voicing.midiNotes[i] - voicing.midiNotes[i - 1];
+
+            if (gap <= 2)
+                cost += 3;
+            else if (gap > 9)
+                cost += 2;
+        }
+
+        //  How far the hand moves, per voice rather than summed - a summed
+        //  distance penalises a shape for having fewer notes, which is the
+        //  mistake `compingVoicing` records having made.
+        if (! search.previousNotes.empty())
+        {
+            auto travel = 0;
+
+            for (auto note : voicing.midiNotes)
+            {
+                auto nearest = semitonesPerOctave * 8;
+
+                for (auto was : search.previousNotes)
+                    nearest = std::min (nearest, std::abs (note - was));
+
+                travel += nearest;
+            }
+
+            cost += travel / static_cast<int> (voicing.size());
+        }
+
+        /*  **Stacked in thirds from the bottom costs, and that is the one
+            piece of taste in here.** It is the textbook spelling of a chord and
+            nine times in ten not how a pianist voices one - close-position
+            thirds are what rootless and quartal shapes exist to get away from.
+
+            An earlier version of this function rewarded a *fuller* voicing
+            instead, on the theory that more of the chord is easier to hear.
+            That was wrong and the measurement said so: it put five-note
+            close-position stacks at the top of the list, which is exactly the
+            voicing this now penalises.
+
+            It is deliberately the only opinion about *ordering* here. Ranking
+            by what players actually play is not something rules can do - see
+            the note in `docs/DRILLS.md` - and more heuristics piled up here
+            would be guesses wearing a number. */
+        auto allThirds = voicing.size() >= 3;
+
+        for (std::size_t i = 1; i < voicing.midiNotes.size() && allThirds; ++i)
+        {
+            const auto gap = voicing.midiNotes[i] - voicing.midiNotes[i - 1];
+            allThirds = gap == 3 || gap == 4;
+        }
+
+        if (allThirds)
+            cost += 6;
+
+        (void) chord;
+        return cost;
+    }
+
+    /** Walks every voicing of @p chord inside @p search, calling @p visit. */
+    template <typename Fn>
+    void sweepVoicings (const ChordSymbol& chord, const VoicingSearch& search, Fn&& visit)
+    {
+        std::vector<int> available;
+
+        for (auto note = search.lowestNote; note <= search.highestNote; ++note)
+            if (chord.containsPitchClass (toPitchClass (note)))
+                available.push_back (note);
+
+        const auto count = available.size();
+
+        if (count == 0 || count > 32)
+            return;
+
+        const auto fewest = std::max (1, search.fewestNotes);
+        const auto most = std::min (search.mostNotes, static_cast<int> (count));
+
+        for (std::uint32_t mask = 1; mask < (1u << count); ++mask)
+        {
+            const auto bits = __builtin_popcount (mask);
+
+            if (bits < fewest || bits > most)
+                continue;
+
+            std::vector<int> notes;
+            notes.reserve (static_cast<std::size_t> (bits));
+
+            for (std::size_t i = 0; i < count; ++i)
+                if (mask & (1u << i))
+                    notes.push_back (available[i]);
+
+            //  Cheapest rejection first, before a Voicing is even built.
+            if (notes.back() - notes.front() > search.reachSemitones * (search.twoHands ? 3 : 1))
+                continue;
+
+            visit (Voicing::fromNotes (std::move (notes)));
+        }
+    }
+}
+
+std::vector<Voicing> voicingsWithin (const ChordSymbol& chord, VoicingSearch search)
+{
+    std::vector<std::pair<int, Voicing>> kept;
+
+    sweepVoicings (chord, search, [&] (Voicing voicing)
+    {
+        if (searchAccepts (chord, voicing, search))
+            kept.push_back ({ searchCost (chord, voicing, search), std::move (voicing) });
+    });
+
+    std::stable_sort (kept.begin(), kept.end(),
+                      [] (const auto& a, const auto& b) { return a.first < b.first; });
+
+    std::vector<Voicing> best;
+    const auto wanted = static_cast<std::size_t> (std::max (0, search.most));
+
+    for (auto& entry : kept)
+    {
+        if (best.size() >= wanted)
+            break;
+
+        best.push_back (std::move (entry.second));
+    }
+
+    return best;
+}
+
+std::size_t countVoicingsWithin (const ChordSymbol& chord, VoicingSearch search)
+{
+    std::size_t accepted = 0;
+
+    sweepVoicings (chord, search, [&] (const Voicing& voicing)
+    {
+        if (searchAccepts (chord, voicing, search))
+            ++accepted;
+    });
+
+    return accepted;
+}
+
 } // namespace jazz::core

@@ -194,6 +194,76 @@ VoicingShape shapeOf (const Voicing& voicing, const ChordSymbol& chord);
 */
 Voicing voicingFromShape (const ChordSymbol& chord, const VoicingShape& shape);
 
+/** How to search for voicings rather than look them up.
+
+    **Why a search at all**, measured rather than assumed: `idiomaticVoicings`
+    is a whitelist of about a dozen slot patterns, and for Fm11 it can produce
+    **24 distinct shapes, 11 of them inside a tenth** - 1,176 voicings that
+    collapse to 24 because 98% of its output is one shape moved to another
+    register. No pattern has an 11th slot at all, so it cannot offer an Fm11
+    with an 11th in it. Meanwhile the rules the app already has accept **245**
+    one-hand shapes of that chord and **20,866** across two hands. The rules
+    were never the limit; nothing was asking them.
+
+    So this enumerates and filters instead. `idiomaticVoicings` keeps its job -
+    the short, curated answer to "show me one" - and this answers "show me the
+    options", and is what tells a drill whether its task can be played at all.
+*/
+struct VoicingSearch
+{
+    /** The widest stretch one hand may be asked for, in semitones. A tenth is
+        16; `twoHands` doubles what the whole voicing may span. */
+    int reachSemitones { 16 };
+
+    /** Whether the voicing may be split across both hands. With one hand the
+        whole voicing fits inside the reach; with two, each half does. */
+    bool twoHands { false };
+
+    int fewestNotes { 3 };
+    int mostNotes { 5 };
+
+    int lowestNote { 48 };    ///< C3
+    int highestNote { 84 };   ///< C6
+
+    /** How many to return, best first. The search finds thousands; nobody
+        wants thousands. */
+    int most { 12 };
+
+    /** Rank by how little the hand moves from here, when given. The same
+        per-voice measure `compingVoicing` ranks by, and for the same reason: a
+        summed distance penalises a shape for having fewer notes. */
+    std::vector<int> previousNotes {};
+
+    /** Hold the quality bars that are judgments rather than facts.
+
+        The facts - every note belongs to the chord, the guide tones are there,
+        it fits the hand, nothing muddy low down - are always applied. These
+        three are opinions about what makes a voicing *good*, and they are
+        separable so that their effect can be measured rather than asserted:
+        turning them on is what takes the honest count from thousands towards
+        the few hundred a player would actually use.
+    */
+    bool avoidDoublings { true };
+    bool avoidWideGaps { true };       ///< no hole bigger than an octave inside the voicing
+    bool guideToneAtTheBottom { true };  ///< a 3rd or 7th underneath, for rootless shapes
+};
+
+/** Voicings of @p chord the rules accept, best first.
+
+    Never more than `VoicingSearch::most`. Empty when the chord cannot be
+    voiced inside the search at all, which is a real answer: it is what tells a
+    drill that it is asking for something no hand can play.
+*/
+std::vector<Voicing> voicingsWithin (const ChordSymbol& chord, VoicingSearch search);
+
+/** How many distinct shapes the search accepts, without building the list.
+
+    For measuring the funnel - how far each quality bar actually prunes - which
+    is the question "can rules get from thousands to hundreds" needs answering
+    with a number rather than an opinion.
+*/
+std::size_t countVoicingsWithin (const ChordSymbol& chord, VoicingSearch search);
+
 /** The register a shape belongs in - the lowest note it should reach for.
 
     A solo left hand lives an octave and a half below a rootless one, so handing

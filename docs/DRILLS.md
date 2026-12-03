@@ -1,0 +1,168 @@
+# Drills
+
+Practising a chord away from any chart: the app asks for one, you play it, it
+says whether that was it. `CLAUDE.md` carries the rules; this carries the
+reasoning and the measurements behind them.
+
+---
+
+## A drill names the shape, and that is not a convenience
+
+"Play a Gm11" has no honest answer on its own. A Gm11 stacked in thirds from
+the root spells the chord perfectly and is nine times in ten not how anybody
+plays one; a shell is thin alone and exactly right under a bass player. So
+whether a *voicing* is good is not a fact about the voicing — it is a fact
+about the voicing **in a context**, and a drill's job is to supply one.
+
+`Comping.h` says the same thing from the other end, about the root played
+under a bass player:
+
+> *Not a shape rule and not `VoicingAnalyzer`'s business: a rootless left hand
+> and a shell voicing are both perfectly good comping, so the fault is not
+> "wrong shape", it is **that is the bass player's note**.*
+
+The app never calls a shape bad. It says something true for a stated reason in
+a stated context. `DrillTask::shape` is not optional so that the promise is
+kept by the type rather than by discipline.
+
+## What a drill asks for
+
+Required, for the chord asked and the shape asked:
+
+- **The guide tones** — `ChordSymbol::guideTones()`.
+- **The root**, exactly when the shape puts one underneath
+  (`VoicingAnalyzer::expectsRoot`).
+- **The fifth only when `essential`.** An altered fifth is the symbol's point;
+  a natural one is never required, in either mode. The voicing builder itself
+  treats the 5th as filler, which is the same judgment.
+- **At least one tension the symbol names**, when it names any — *which* one is
+  the voicing's business.
+- **At least one of the symbol's *essential* tensions**, when it has any. A
+  `G7♯9` with a natural 9th is a G9.
+- **Nothing the symbol does not name**, in strict mode.
+
+### Four wrong versions, and what killed each
+
+The rule above is the fourth. Each earlier one died to a voicing somebody
+played from memory in seconds, never to a sweep — which is the whole argument
+for the counterexample list in `tests/DrillTests.cpp`.
+
+1. **Every named tone must sound.** Rejected **54 of the 112** voicings
+   `idiomaticVoicings` itself offers, with `rich` density as well as `plain`. A
+   one-hand rootless voicing is three notes and a Gm11 has six: the shape
+   cannot carry the symbol, so the demand was one no hand could meet.
+2. **Fill the generator's slot patterns.** Rejected `B♭–F–C` over Gm11 —
+   3–7–11, awkward and real — because no slot pattern has an 11th in it
+   anywhere. The lesson: **the rule reads the symbol, never the generator.**
+   Keeping it on the symbol also means the generator's blind spots limit what
+   the app can *suggest* and never what it will *accept*.
+3. **Guide tones always required.** Rejected `F C G B♭ E♭ G B♭` over Fm11,
+   which has no A♭ — so it is exactly F9sus4, and Fm11 without its 3rd. It is
+   also one of the commonest ways to voice an m11, because the 11th stands in
+   for the 3rd. Now allowed by the looseness setting.
+
+## One looseness setting, both directions
+
+| | Strict (default) | Loose |
+|---|---|---|
+| Extra tensions — Gm11 on a Gm7 drill | rejected | **accepted** |
+| A commonly-omitted note — no 3rd on an Fm11 | rejected, with the reason | **accepted**, with the reason |
+| A Gm7 on a Gm11 drill | rejected | **still rejected** |
+| A non-altered 5th absent | fine | fine |
+
+The asymmetry is the point. *Commonly omitted* is a short, specific list; a
+Gm7 on a Gm11 drill drops every tension the symbol names, which is the
+symbol's content going missing rather than a convention.
+
+Both modes say the same sentence — *"No 3rd, so on its own it reads as
+F9sus4 — a common way to voice it, and the 3rd would settle it"* — and the
+setting only decides whether it counts.
+
+**The omission list is deliberately short**: the 5th always, the root per
+shape, and the 3rd where the symbol names a natural 11th (on an `Fm11` the
+11th takes the 3rd's function; on a dominant 11th the two clash, which is why
+`C11` is played as `C9sus4` by almost everybody). A `♯11` does not count — it
+colours the chord rather than replacing the 3rd. **What else is commonly
+omitted, per quality, is unresearched**, and it is the thing in this file most
+likely to be wrong. It grows by counterexample, not by reasoning.
+
+---
+
+## Looking voicings up versus searching for them
+
+`idiomaticVoicings` is a **whitelist** of about a dozen slot patterns, each
+filled from `{root, 3, 5, 7, 9, 13}`. Measured for Fm11 across 6 shapes × 2
+densities × 49 anchors: **1,176 voicings that collapse to 24 distinct shapes**,
+11 of them inside a tenth. 98% of the output is one shape moved to another
+register. And `grep eleventh` over the builder finds nothing — **no pattern has
+an 11th slot**, so it can never offer an Fm11 containing the tone it is named
+for.
+
+`voicingsWithin` enumerates and filters instead. The two are not rivals:
+`idiomaticVoicings` stays the short curated answer to *"show me one"*, and the
+search answers *"show me the options"* and tells a drill whether its task can
+be played at all.
+
+### The funnel
+
+Fm11, two hands, 3–7 notes, a tenth per hand:
+
+| Filter | Shapes accepted |
+|---|---|
+| The facts alone — every note in the chord, guide tones present, fits the hands, nothing muddy low down | **28,043** |
+| + no doublings | 2,305 |
+| + no hole over an octave inside a hand | 28,012 |
+| + a guide tone underneath, for rootless shapes | 24,007 |
+| **All three** | **2,001** |
+
+One hand, 3–5 notes, a tenth: **499 → 214**.
+
+Two things this settles:
+
+- **Rules were never the coverage limit.** They accept thousands where the
+  whitelist offers 24. Nothing was asking them.
+- **Pruning works and does not finish.** Fourteenfold from the quality bars,
+  and 2,001 is still not the few hundred a player would use. Doublings are the
+  one big lever; the other two barely move on their own.
+
+### Where rules stop
+
+**Ranking.** The first version of the cost function rewarded a *fuller*
+voicing, and the measurement put five-note close-position stacks at the top of
+the list — precisely the voicing a pianist avoids. It now penalises a voicing
+stacked entirely in thirds, which is the single piece of taste in the file, and
+the top of the list became real voicings including the textbook 3–7–9 rootless.
+
+That is as far as this should go. **Ranking by what players actually play is
+frequency, and frequency is data, not a rule.** More heuristics piled up here
+would be guesses wearing a number — the same trap `docs/HANDOFF.md` records
+about the groove fractions being "starting points, not findings".
+
+So the order is: heuristics to prune, then a **named catalogue** of attributed
+voicings on the `LickCatalogue` pattern — 30–50 entries each carrying its
+`attribution` and `source`, the way the 23 licks do — and a statistical corpus
+only if that proves thin. A corpus's cost is not code but sourcing and
+provenance, and this repository has been bitten once already:
+`assets/README.md` records the `.wav` samples as "the one part of this
+repository you have no licence for".
+
+**Not a neural network**, for the reason `docs/DECISIONS.md` gives about the
+reharmoniser: it replaces rules that each carry their own explanation with a
+number that carries none, which is a bad trade in a teaching app. Everything a
+drill *grades* is decidable — set membership over pitch classes — so a model
+there would be slower, unexplainable, and occasionally wrong about something
+definitionally true.
+
+## A related gap, written down rather than fixed
+
+`ChordIdentifier::identify()` takes a voicing and **nothing else**. It is the
+one place in the app that genuinely faces the F9sus4-or-Fm11 ambiguity, and it
+resolves it context-free — which is why it names the quartal voicing F9sus4.
+Whether `F C G B♭ E♭` is an Fm11 or an F9sus4 depends on what surrounds it: a
+C7 before makes it a sus almost always, a Gm11 before or a B♭7alt after makes
+it minor, a C7alt before is genuinely ambiguous.
+
+Rules get first crack at it — *prefer the name that voice-leads best from the
+previous chord*, which is `voiceLeadingCost` and already written. It does not
+block drills, because **a drill always knows which chord it asked for**, so
+function never has to be inferred. See `docs/HANDOFF.md`.
