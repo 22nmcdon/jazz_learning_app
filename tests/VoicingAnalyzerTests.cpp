@@ -1075,3 +1075,130 @@ TEST ("a strict reading never suggests a voicing it would reject")
     //  And it was not vacuous.
     CHECK (offered > 0);
 }
+
+//==============================================================================
+TEST ("the 3rd under the 11th is remarked on, and how near they are decides how strongly")
+{
+    /*  The textbook avoid note, which this analyser could not see.
+        `ScaleSuggester`'s rule exempts any pitch class the chord *contains*,
+        and on a `C11` both the E and the F are chord tones - so the most famous
+        clash in jazz harmony was invisible. That exemption is right in general
+        and stays; this is a voicing finding, and it belongs beside the other
+        one about notes that clash when held.
+
+        **The distances are a closed set.** The 11th is a semitone above the
+        3rd, so a voicing can only put them 1, 11, 13, 23, ... apart - and only
+        two of those are the clash. A major 7th is the 11th sitting *below* the
+        3rd, which is an ordinary interval, and two octaves is daylight.
+    */
+    const auto c11 = chordFrom ("C11");
+
+    const auto said = [&c11] (std::vector<int> notes)
+    {
+        std::string out;
+
+        /*  Matched on the clash finding's own opening and not on "the 11th",
+            which the missing-3rd exemption also says - that made the
+            only-one-sounds case below read the wrong finding and pass for the
+            wrong reason until it failed. */
+        for (const auto& finding : VoicingAnalyzer().analyse (Voicing::fromNotes (std::move (notes)),
+                                                              c11).findings)
+            if (finding.message.find ("is the 3rd and") != std::string::npos)
+                out = finding.message;
+
+        return out;
+    };
+
+    //  Adjacent in one octave, and a minor 9th apart: both clash.
+    CHECK (said ({ 60, 64, 65, 70 }).find ("a semitone apart, which clashes") != std::string::npos);
+    CHECK (said ({ 52, 65, 70, 74 }).find ("a minor 9th apart, which clashes") != std::string::npos);
+
+    //  Two octaves of daylight is not a mistake and must not read like one.
+    const auto far = said ({ 52, 70, 74, 77 });
+
+    CHECK (! far.empty());
+    CHECK (far.find ("clashes") == std::string::npos);
+
+    //  It costs 8 when it clashes and nothing when it does not, which is the
+    //  same weight the other playable-but-better-options findings carry.
+    const auto scoreOf = [&c11] (std::vector<int> notes)
+    {
+        return VoicingAnalyzer().analyse (Voicing::fromNotes (std::move (notes)), c11).score;
+    };
+
+    CHECK (scoreOf ({ 52, 65, 70, 74 }) < scoreOf ({ 52, 70, 74, 77 }));
+
+    //  And it says nothing at all when only one of the two sounds.
+    CHECK (said ({ 48, 55, 58, 62, 65 }).empty());   // the 11th, no 3rd
+    CHECK (said ({ 48, 55, 58, 62, 64 }).empty());   // the 3rd, no 11th
+}
+
+TEST ("a dominant 11th voiced without its 3rd reads as the chord")
+{
+    /*  The other half of the same statement, and the analyser had to be told
+        too: with the 11th standing in, a missing 3rd is how the chord is voiced
+        rather than a missing guide tone. Without this the voicing a player
+        actually uses could never read as the chord, and the analyser
+        contradicted the drill beside it.
+
+        The voicing is the maj7 a whole step below the root over the root and
+        5th - `Bb maj7` on `C` and `G` - which against C is root, 5, b7, 9, 11,
+        13. A `suggestion`, so `matchesChord` stands: these notes do say C11.
+    */
+    const auto c11 = chordFrom ("C11");
+    const auto played = VoicingAnalyzer().analyse (
+                            Voicing::fromNotes ({ 48, 55, 58, 62, 65, 69 }), c11);
+
+    CHECK (played.matchesChord);
+    CHECK (mentions (played, "stands in for it"));
+
+    //  Gated on the 11th having sounded. With no 11th nothing stood in for
+    //  anything and the 3rd is plainly missing.
+    const auto noEleventh = VoicingAnalyzer().analyse (
+                                Voicing::fromNotes ({ 48, 55, 58, 62 }), c11);
+
+    CHECK (! noEleventh.matchesChord);
+    CHECK (mentions (noEleventh, "Missing the 3"));
+
+    /*  And a minor 11th does not move. Its 3rd is a whole tone from its 11th,
+        which is mild - so that is taste, it lives behind the player's own
+        looseness setting, and this reading reaches `LineAnalyzer::chordSoFar`
+        where taste has no business. */
+    const auto fm11 = VoicingAnalyzer().analyse (
+                          Voicing::fromNotes ({ 53, 60, 67, 70, 75 }), chordFrom ("Fm11"));
+
+    CHECK (! fm11.matchesChord);
+    CHECK (mentions (fm11, "Missing the b3"));
+}
+
+TEST ("the voicing search offers dominant-11 shapes without the 3rd")
+{
+    /*  The third place the same rule had to go. `guideTonesPresent` is a search
+        *fact*, so while it demanded the 3rd every searched voicing of a `C11`
+        contained both it and the 11th - and the app would have offered a
+        voicing and said in the same breath that it clashes.
+
+        Only dominant 11ths widen: an `Fm11` keeps its 3rd required, which is
+        what leaves the funnel measurements in `docs/DRILLS.md` where they are.
+    */
+    VoicingSearch search;
+    search.most = 40;
+
+    const auto c11 = chordFrom ("C11");
+    const auto eleventh = toPitchClass (c11.root() + 5);
+    const auto third = toPitchClass (c11.root() + 4);
+
+    auto withoutTheThird = 0;
+
+    for (const auto& voicing : voicingsWithin (c11, search))
+        if (voicing.containsPitchClass (eleventh) && ! voicing.containsPitchClass (third))
+            ++withoutTheThird;
+
+    CHECK (withoutTheThird > 0);
+
+    //  And the minor case is untouched: every shape still carries its b3.
+    const auto fm11 = chordFrom ("Fm11");
+
+    for (const auto& voicing : voicingsWithin (fm11, search))
+        CHECK (voicing.containsPitchClass (toPitchClass (fm11.root() + 3)));
+}

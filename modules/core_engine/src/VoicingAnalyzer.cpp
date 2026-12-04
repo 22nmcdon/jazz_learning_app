@@ -162,7 +162,38 @@ VoicingAnalysis VoicingAnalyzer::analyse (const Voicing& voicing, const ChordSym
 
         analysis.missingTones.push_back (tone);
 
-        if (tone.role == ChordToneRole::third || tone.role == ChordToneRole::seventh
+        /*  **A dominant 11th's missing 3rd is the point, not a fault.**
+
+            A major 3rd under a natural 11th is a minor 9th, so `C11` is voiced
+            without it - the shape a player reaches for is the major 7th a whole
+            step below the root. Calling that a missing guide tone meant the
+            analyser contradicting the drill beside it, which stopped asking for
+            the 3rd for exactly this reason, and meant no voicing of the chord
+            as it is actually played could ever read as the chord.
+
+            Gated on the 11th having **sounded**, like the drill's half: with no
+            11th in the voicing nothing has stood in for anything, and the 3rd
+            is plainly missing. Gated on the *major* third, so a minor 11th does
+            not move - that reading reaches `LineAnalyzer::chordSoFar` and
+            `saysTheChord`, and taste about an Fm11 belongs behind the player's
+            own switch rather than in here.
+
+            A `suggestion`, so `matchesChord` stands: these notes do say the
+            chord. */
+        const auto eleventhStandsIn = tone.role == ChordToneRole::third
+                                   && chord.eleventhStandsInForTheThird()
+                                   && voicing.containsPitchClass (toPitchClass (chord.root() + 5));
+
+        if (eleventhStandsIn)
+        {
+            analysis.findings.push_back ({ FindingSeverity::suggestion,
+                                           "No " + tone.label + " ("
+                                               + pitchClassName (pitchClass)
+                                               + ") - the 11th stands in for it, which is how "
+                                               + chord.toString() + " is voiced.",
+                                           {} });
+        }
+        else if (tone.role == ChordToneRole::third || tone.role == ChordToneRole::seventh
             || tone.role == ChordToneRole::sixth)
         {
             missingGuideTone = true;
@@ -251,6 +282,88 @@ VoicingAnalysis VoicingAnalyzer::analyse (const Voicing& voicing, const ChordSym
                                                + ", which " + chord.toString()
                                                + " does not name.",
                                            { note } });
+        }
+    }
+
+    /*  --- the 3rd under the 11th, which is the one clash a chord tone makes ---
+
+        **Said here because nothing else could say it.** `ScaleSuggester`'s
+        avoid-note rule exempts any pitch class the chord *contains*, which is
+        right in general - you do not tell a player their chord's own note is an
+        avoid note - and on a `C11` both the E and the F are chord tones. So the
+        most famous clash in jazz harmony was invisible to the analyser. That
+        exemption stays as it is: widening it would move scale ranking, which
+        reaches solo practice and the bar dialog.
+
+        **A suggestion, not a problem**, which is the player's own reading:
+        *"while it is not technically wrong and there are some cases (though
+        few) where it can work well, we need to say that it clashes and that it
+        wouldn't typically be voiced this way."* So nothing here touches
+        `matchesChord` - the notes do say the chord.
+
+        **Proximity decides how strongly**, per the other half of that sentence:
+        *"especially if they are near each other in a voicing."* Measured over
+        MIDI notes rather than pitch classes, so the possible distances are 1,
+        11, 13, 23, ... and the threshold at a minor 9th separates two notes in
+        the same octave from two notes two octaves apart. The second is benign
+        and should not read like a mistake.
+    */
+    if (chord.eleventhStandsInForTheThird())
+    {
+        const auto thirdClass = toPitchClass (chord.root() + chord.thirdSemitones());
+        const auto eleventhClass = toPitchClass (chord.root() + 5);
+
+        auto nearest = 0;
+        auto third = 0;
+        auto eleventh = 0;
+
+        for (auto low : voicing.midiNotes)
+            for (auto high : voicing.midiNotes)
+            {
+                if (toPitchClass (low) != thirdClass || toPitchClass (high) != eleventhClass)
+                    continue;
+
+                const auto apart = std::abs (high - low);
+
+                if (nearest == 0 || apart < nearest)
+                {
+                    nearest = apart;
+                    third = low;
+                    eleventh = high;
+                }
+            }
+
+        if (nearest > 0)
+        {
+            /*  **The distances here are a closed set, so they are named rather
+                than bucketed.** The 11th is a semitone above the 3rd, so the
+                only gaps a voicing can produce are 1, 11, 13, 23, 25, ... -
+                and which one it is matters, because only two of them are the
+                clash. A semitone or a minor 9th is the interval the chord is
+                voiced to avoid; a major 7th is the 11th sitting *below* the
+                3rd, which is an ordinary interval; anything wider is two
+                octaves of daylight and should not read like a mistake.
+
+                An earlier version called all of them "a minor 9th apart",
+                which was wrong on the page for two notes in the same octave. */
+            const auto clashes = nearest == 1 || nearest == semitonesPerOctave + 1;
+
+            const auto gap = nearest == 1 ? "a semitone"
+                           : nearest == semitonesPerOctave - 1 ? "a major 7th"
+                           : nearest == semitonesPerOctave + 1 ? "a minor 9th"
+                                                               : "more than an octave";
+
+            if (clashes)
+                score -= 8;
+
+            analysis.findings.push_back ({ FindingSeverity::suggestion,
+                                           midiNoteName (third) + " is the 3rd and "
+                                               + midiNoteName (eleventh) + " the 11th, "
+                                               + gap + " apart"
+                                               + (clashes ? ", which clashes. " : ". ")
+                                               + chord.toString() + " is not usually voiced "
+                                                 "with its 3rd at all.",
+                                           { third, eleventh } });
         }
     }
 

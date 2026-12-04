@@ -892,9 +892,28 @@ namespace
 
     bool guideTonesPresent (const ChordSymbol& chord, const Voicing& voicing)
     {
+        /*  **One exception, and the search needs it as much as the reader
+            does.** On a dominant 11th the natural 11th stands in for the major
+            3rd - they are a minor 9th apart - so demanding the 3rd here meant
+            every *searched* voicing of a `C11` contained both, and the app
+            would have offered a voicing and said in the same breath that it
+            clashes. `VoicingAnalyzer` makes that finding; this is the half that
+            stops the search walking into it.
+
+            Only dominant 11ths widen, which is why the funnel counts in
+            `docs/DRILLS.md` do not move: an `Fm11`'s third is a whole tone from
+            its 11th and stays required. */
+        const auto standsIn = chord.eleventhStandsInForTheThird()
+                           && voicing.containsPitchClass (toPitchClass (chord.root() + 5));
+
         for (const auto& tone : chord.guideTones())
+        {
+            if (standsIn && tone.role == ChordToneRole::third)
+                continue;
+
             if (! voicing.containsPitchClass (toPitchClass (chord.root() + tone.semitones)))
                 return false;
+        }
 
         return true;
     }
