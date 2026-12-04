@@ -299,3 +299,72 @@ TEST ("a name never drops a note the chord is defined by")
     CHECK_EQ (parsed ("C7sus4").toString(), std::string ("C7sus4"));
     CHECK_EQ (parsed ("C13sus4").toString(), std::string ("C13sus4"));
 }
+
+//==============================================================================
+TEST ("two spellings of a sixth-with-seventh chord agree on roles")
+{
+    /*  `C6maj7` and `Cmaj13` are the same pitches, and the 9-semitone tone used
+        to come back as role `sixth` from the first and role `extension` from
+        the second. `guideTones()` is a role filter, so the first answered with
+        *three* guide tones - and every consumer that assumes two (the drill's
+        required list, `voiceGuideTones`' two key badges, `voiceLeadingCost`,
+        `classify`'s shell rule) saw a different list depending on how somebody
+        had written the chord down.
+
+        The file's own comment always said what should happen: "on a chord with
+        no seventh the 6th carries the sound; alongside a seventh it is heard as
+        the 13th". Only the `essential` flag followed it.
+    */
+    const auto sixSeven = parsed ("C6maj7");
+    const auto thirteenth = parsed ("Cmaj13");
+
+    CHECK_EQ (sixSeven.guideTones().size(), std::size_t (2));
+    CHECK_EQ (sixSeven.guideTones().size(), thirteenth.guideTones().size());
+
+    //  The same two: the 3rd and the major 7th.
+    CHECK (hasTone (sixSeven, 9));          // the 6 is still in the chord
+    CHECK (! hasEssentialTone (sixSeven, 9));  // as colour, not as the chord
+
+    for (const auto& tone : sixSeven.guideTones())
+        CHECK (tone.semitones == 4 || tone.semitones == 11);
+
+    /*  A 6th chord with no seventh is untouched - there the 6 *is* the tone
+        that slot wants, which is what makes a shell voicing of a C6 possible. */
+    const auto six = parsed ("C6");
+
+    CHECK_EQ (six.guideTones().size(), std::size_t (2));
+    CHECK (hasEssentialTone (six, 9));
+}
+
+TEST ("the eleventh that stands in for a third, and the three that do not")
+{
+    /*  One rule, read by four callers: a drill deciding whether the 3rd may go,
+        the analyser deciding whether a missing one is a fault, the voicing
+        search deciding whether to offer a shape without one, and the finding
+        that remarks on sounding both. `ChordSymbol` owns it so they cannot
+        disagree.
+    */
+    CHECK (parsed ("C11").namesANaturalEleventh());
+    CHECK (parsed ("C11").eleventhStandsInForTheThird());
+    CHECK (parsed ("Eb11").eleventhStandsInForTheThird());
+
+    //  A minor 11th's 3rd is a whole tone from its 11th - mild, not a clash -
+    //  so dropping it is taste and stays behind the player's own setting.
+    CHECK (parsed ("Fm11").namesANaturalEleventh());
+    CHECK (! parsed ("Fm11").eleventhStandsInForTheThird());
+
+    //  A #11 colours the chord rather than replacing anything.
+    CHECK (! parsed ("C13#11").namesANaturalEleventh());
+    CHECK (! parsed ("Cmaj7#11").eleventhStandsInForTheThird());
+
+    /*  **`Cadd11` is the one that is easy to get wrong.** `add11` parses to the
+        same extension as `11`, so the fact is true of it - but "add" means the
+        11th joins a triad whose 3rd is exactly what was asked for. The seventh
+        is what tells the dominant-11 sonority from an added colour tone. */
+    CHECK (parsed ("Cadd11").namesANaturalEleventh());
+    CHECK (! parsed ("Cadd11").eleventhStandsInForTheThird());
+
+    //  And a suspended chord has no 3rd to replace, which thirdSemitones()
+    //  answers for free by reporting 5.
+    CHECK (! parsed ("C13sus4").eleventhStandsInForTheThird());
+}

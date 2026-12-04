@@ -131,6 +131,23 @@ bool ChordSymbol::hasMinorThird() const noexcept
     }
 }
 
+bool ChordSymbol::namesANaturalEleventh() const
+{
+    /*  Read off the parsed extensions rather than by scanning `chordTones()`
+        for the label "11", which is what the four callers used to do one at a
+        time. The labels are a display concern and `#11` is a different
+        extension, so asking the symbol directly is both cheaper and the thing
+        that cannot drift if a label is ever reworded. */
+    return hasExtension (Extension::eleven);
+}
+
+bool ChordSymbol::eleventhStandsInForTheThird() const
+{
+    return namesANaturalEleventh()
+        && thirdSemitones() == 4
+        && seventhType != SeventhType::none;
+}
+
 void ChordSymbol::addExtension (Extension extension)
 {
     if (! hasExtension (extension))
@@ -477,9 +494,25 @@ std::vector<ChordTone> ChordSymbol::chordTones() const
 
         if (extension == Extension::six)
         {
-            // On a chord with no seventh the 6th carries the sound; alongside a
-            // seventh it is heard as the 13th.
-            add (9, ChordToneRole::sixth, "6", seventhType == SeventhType::none);
+            /*  On a chord with no seventh the 6th carries the sound; alongside a
+                seventh it is heard as the 13th.
+
+                **The role follows that sentence now, and it did not.** The
+                `essential` flag was already conditioned on there being no
+                seventh while the role stayed `sixth` unconditionally - and
+                `guideTones()` is a role filter, so `C6maj7` came back with
+                *three* guide tones where `Cmaj13`, the same pitches, came back
+                with two. One chord, two rules, and every consumer that assumes
+                two guide tones saw a different list per spelling.
+
+                It does not make the two spellings one chord: `toString()` drops
+                the 6 when a seventh is present, so a typed `C6maj7` prints and
+                round-trips as `Cmaj7`. That is a separate hole, written down in
+                `docs/HANDOFF.md`. What this fixes is the roles. */
+            const auto sixthCarriesIt = seventhType == SeventhType::none;
+
+            add (9, sixthCarriesIt ? ChordToneRole::sixth : ChordToneRole::extension,
+                 "6", sixthCarriesIt);
             continue;
         }
 

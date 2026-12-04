@@ -118,6 +118,51 @@ public:
     /** True when the chord's third is a minor third (affects interval spelling). */
     bool hasMinorThird() const noexcept;
 
+    /** True when the symbol names a **natural** 11th - not a `#11`.
+
+        The one question a surprising amount of the engine turns on, which is
+        why it is here rather than copied into each caller. On an `Fm11` the
+        11th sits a tone above the 3rd and takes over its function, and on a
+        dominant 11th the two actively clash a minor 9th apart - which is why
+        `C11` is played as `C9sus4` by almost everybody, and why the maj7 a
+        whole step below the root is the voicing a player reaches for.
+
+        So, with `thirdSemitones()`, this decides: whether a drill may let the
+        3rd go, whether a missing 3rd is a fault or the point, whether the
+        voicing search may offer a shape without one, and whether sounding both
+        is worth remarking on. Four readers, one sentence.
+
+        A `#11` does **not** count. It colours the chord rather than standing in
+        for the 3rd, and it is a tritone from the root rather than a semitone
+        from the 3rd.
+    */
+    bool namesANaturalEleventh() const;
+
+    /** True when this chord's natural 11th takes the **major** 3rd's place.
+
+        The rule rather than the fact, which is why it is a second accessor and
+        not a caller's job to compose: four readers need it and three parts is
+        two too many to repeat. A dominant 11th is the case - `C11` is played as
+        `C9sus4`, the 3rd and the 11th a minor 9th apart - so the engine stops
+        demanding the 3rd, stops calling it missing, and lets the voicing search
+        offer a shape without one.
+
+        Three conditions, and the third is the one that is easy to miss:
+
+        - the symbol **names a natural 11th**;
+        - the 3rd is **major**, by `thirdSemitones()`. A minor 11th's 3rd is a
+          whole tone from its 11th, which is mild rather than a clash, so
+          dropping it there is a matter of taste and stays behind the player's
+          looseness setting. `thirdSemitones()` also answers 5 for a suspended
+          chord, which excludes sus chords for free - they have no 3rd to
+          replace;
+        - the chord has a **seventh**. `add11` parses to the same extension as
+          `11`, and `Cadd11` is a major triad with an 11th *added* - the 3rd is
+          exactly what was asked for. Without this an `add` chord would have its
+          own 3rd excused, which is the symbol's content going missing.
+    */
+    bool eleventhStandsInForTheThird() const;
+
     /** Every tone the symbol implies, ordered root upwards. */
     std::vector<ChordTone> chordTones() const;
 
