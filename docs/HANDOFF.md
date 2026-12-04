@@ -173,12 +173,21 @@ turned out to need is in `docs/SOLO_PRACTICE.md`.
   **second caller is the reharmoniser**: nearly every device it needs is in
   `Reharmonizer.cpp` already, asked as "what else could this bar be" rather
   than "what goes in the gap". `docs/research/TRANSITIONS.md` has the research
-  and, in its preface, the overlap written out row by row - plus the four
-  things that research does **not** cover, two of which would block work:
-  common-practice harmony is absent entirely, though *classical* and
-  *traditional harmony* are two of the six hints the feature was specified
-  with, and every worked example in it is a cadence onto a tonic, while a
-  trainer is handed arbitrary pairs like the owner's own.
+  in three parts, and in its preface the overlap written out row by row.
+  All four gaps the first part left are now answered, and three things in there
+  are ready to build against because they were checked rather than trusted: the
+  **diminished partition rule** (every diminished seventh has exactly one
+  relation to a given target, which is three lines of arithmetic), the **proof
+  that a rootless V7/subV7 shell can never be told apart** by the target chord,
+  and the finding that **most single-chord inserts ignore the first chord
+  entirely** - so the function is closer to `approachesTo (b)` than to
+  `transitionsBetween (a, b)`, with five genuinely two-chord devices beside it.
+  Two things to settle first, neither of them in any report: both reports work in
+  six quality families where `ChordQuality` has **eight**, leaving `suspended`
+  and `minorMajor` without predicates - and a sus target is common in exactly
+  the styles covered. And much of common-practice harmony turns out to be
+  key-bound, so the *classical* hint either needs an optional key on the task or
+  ships as the key-free subset.
   So this stays a note rather than a plan, and the way in is **a style at a
   time, each asked about first**.
 
@@ -218,6 +227,33 @@ turned out to need is in `docs/SOLO_PRACTICE.md`.
 ## Loose ends
 
 Small, verified, and none of them urgent.
+
+- **`recogniseSubstitution` does not disambiguate devices, and its tie-break is
+  accidental.** The match test is `analysis.score >= writtenScore +
+  minimumImprovement` against `VoicingAnalyzer::analyse`, which is a pitch-class
+  reading — so two substitutions whose replacement chord spells the same notes
+  score **identically**. `best` is replaced only on `analysis.score >
+  best->score`, so the **first candidate wins**, and the order is
+  `substitutionsFor`'s sort: family ascending, then difficulty, then
+  voice-leading cost. The effect is that on a collision the engine reports the
+  nearest-family, safest, smoothest device.
+  It is not wrong today — `SubstitutionFamily`'s ordering is deliberate and
+  documented nearest-to-furthest, so the tie lands somewhere sensible. What it is
+  not is **chosen**: nothing in the code says that is the policy.
+  `docs/research/TRANSITIONS.md` part three supplies both the argument and the
+  precedent, and it is the one grade-(a) source in that whole file: Pardo &
+  Birmingham hit the same problem in MIDI chord labelling, found that
+  tie-breaking *lowered* accuracy on three of their excerpts, and showed their
+  prior-probability rule picking major over minor regardless of key — "a prior
+  disguised as a decision", which is exactly what family order is here. Their own
+  grading divides the point among multiple answers rather than forcing one.
+  Two things follow, neither of them urgent. The honest fix is to **name every
+  survivor** rather than pick, which `RecognisedSubstitution` cannot express
+  today — it holds one `Substitution` and one `ChordSymbol`. And some collisions
+  are **provably** unresolvable: the 3rd and ♭7 of the dominant a fifth above a
+  target are the same two pitch classes as those of the dominant a semitone
+  above it, for every target, so a rootless shell can never be told apart by the
+  target chord. Checked over all twelve.
 
 - **`ChordIdentifier::identify()` takes a voicing and nothing else.** It is the
   one place in the app that genuinely faces the F9sus4-or-Fm11 ambiguity, and
