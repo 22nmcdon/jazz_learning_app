@@ -29,7 +29,7 @@ all — see *Platform Notes* in [`CLAUDE.md`](CLAUDE.md).
 | `web` | **The user interface.** One page, served on the web and hosted by the app, plus the WebAssembly build, the offline worker and the smoke test that drives the built page. | engine API (as JSON) |
 | `app` | Platform shell: a webview showing `web/`, plus MIDI devices, the audio device and its electric piano, and file reading. | engine API, JUCE |
 | `assets` | What both shells need as files: the band's recorded instruments, and pdf.js. The app compiles these into its binary; `web/build.sh` copies them next to the page. | nothing |
-| `tests` | Engine unit tests (677), no JUCE, no third-party framework. | core engine, engine API |
+| `tests` | Engine unit tests (681), no JUCE, no third-party framework. | core engine, engine API |
 
 The core engine links no JUCE at all — that boundary is what keeps a future AUv3/VST3
 target possible without a rewrite, and the build enforces it (see below).
@@ -1229,6 +1229,12 @@ actually plays. What is required is the guide tones, the root only where the sha
 one underneath, at least one tension the symbol names, and an alteration where the symbol
 has one. The 5th is never required, in either setting. So `B♭–F–C` passes (3–7–11) and
 so does `B♭–F–A` (3–7–9), and a bare Gm7 does not.
+
+**And a dominant 11th's 3rd is not required at all**, because almost nobody plays it: a
+major 3rd under a natural 11th is a minor 9th, and `C11` is voiced as the major 7th a
+whole step below the root. On a *minor* 11th the same two notes are a whole tone apart,
+which is mild — so there the 3rd is required unless you loosen it. Both need the 11th to
+actually be in your voicing, or nothing has stood in for anything.
 
 **Tell it how far you reach** — an octave to a twelfth, under *Drills* — and a chord no
 hand of that size can play is not set as an exercise. It also decides where one hand ends

@@ -31,6 +31,16 @@ namespace
                != reading.missing.end();
     }
 
+    /*  The other list, and it needs its own reader: `missing` is what the
+        symbol asked for and did not get, `extra` is what arrived uninvited.
+        They fail for different reasons and a row that asserted on the wrong one
+        would pass for the wrong reason. */
+    bool mentionsExtra (const DrillReading& reading, const std::string& label)
+    {
+        return std::find (reading.extra.begin(), reading.extra.end(), label)
+               != reading.extra.end();
+    }
+
     /*  Gm11 is G Bb D F A C. The notes used below, so the voicings read as
         music rather than as numbers:
             G3 55   Bb3 58   C4 60   D4 62   F4 65   A4 69   C5 72   */
@@ -488,4 +498,121 @@ TEST ("a named voicing leads, and is not exempt from the rule")
         named += hint.named != nullptr;
 
     CHECK (named > 0);
+}
+
+//==============================================================================
+/*  **The dominant-11 rows, and the hole they opened.**
+
+    More counterexamples from the piano, and the reason the rule above them
+    changed: on a chord whose major 3rd sits a minor 9th under its natural 11th,
+    the 3rd is not played. The player, on `C11`: *"probably 99% of the time, the
+    3rd is not played."*
+*/
+TEST ("the counterexamples: a dominant 11th is voiced without its 3rd")
+{
+    /*  **The player's own voicing for the chord**: the major 7th a whole step
+        below the root, over the root and the 5th. `Db maj7` on `Eb` and `Bb`,
+        which against Eb is root, 5, b7, 9, 11, 13.
+
+        **Met in loose, rejected in strict**, and the player drew that line
+        rather than the engine: *"that is not a strict voicing, that would be a
+        voicing that should hit with the looser structure button... In the strict
+        mode adding a 13th would be wrong."* So the 3rd stops being demanded and
+        the 13 keeps being reported - two different questions with one switch
+        between them, which is what stops this needing a third rule.
+
+        The reach is pinned because `classify`'s solo boundary is `reach + 5`:
+        this spans 21, so it reads as a solo voicing at a ninth and as root
+        position for a hand that declared a tenth. Inheriting the default would
+        make the row quietly reach-dependent.  */
+    auto task = taskFor ("Eb11", VoicingType::solo);
+    task.reachSemitones = 14;
+
+    const auto voicing = Voicing::fromNotes ({ 51, 58, 61, 65, 68, 72 });
+    const auto strict = readDrill (task, voicing);
+
+    //  The 3rd is no longer missing - that is the whole change.
+    CHECK (strict.missing.empty());
+    CHECK (mentionsExtra (strict, "13"));
+    CHECK (! strict.met());
+
+    task.allowExtraExtensions = true;
+    const auto loose = readDrill (task, voicing);
+
+    CHECK (loose.met());
+
+    /*  And the sentence forks. On an `Fm11` the 3rd would settle what the chord
+        is; here it would clash, which is the one thing this voicing is avoiding.
+        Saying "the 3rd would settle it" contradicted the finding the analyser
+        makes about the same two notes. */
+    CHECK (loose.summary.find ("clash") != std::string::npos);
+    CHECK (loose.summary.find ("would settle it") == std::string::npos);
+}
+
+TEST ("but a chord with no 11th in it has nothing standing in for the 3rd")
+{
+    /*  **The hole the change would otherwise have opened**, and the reason the
+        rule reads the voicing rather than only the symbol: `Bb D G` over C11 is
+        a plain C9 - b7, 9, 5. Excuse the 3rd unconditionally and it passes,
+        because the b7 is there and the tension check is satisfied by the 9th,
+        so nothing notices that the chord's own 11th was never played.
+
+        "The 11 takes the 3rd's place" has to mean the 11 is there. */
+    const auto reading = read ("C11", VoicingType::rootlessLeftHand, { 58, 62, 67 });
+
+    CHECK (! reading.met());
+    CHECK (mentions (reading, "3"));
+}
+
+TEST ("the counterexamples: the same three notes, passing or failing on the symbol")
+{
+    /*  `Eb A D` over F7 is 7-3-13, and is the player's most common F7 left
+        hand. Two things it pins.
+
+        One: it is a second counterexample to the rule this engine declined to
+        adopt - that an omitted note must be replaced by the next one up, the
+        9th for the root. There is no root here and no 9th either.
+
+        Two: the *same notes* are rejected on `F7` and met on `F13`, in strict
+        mode, purely because of what the chart says. A chart's F7 very often
+        means an F13 - which is exactly why the looseness setting exists, and
+        with it on the F7 reading passes too. That is the premise of the strict
+        reading stated in three assertions.  */
+    const std::vector<int> sevenThreeThirteen { 63, 69, 74 };
+
+    const auto onF7 = read ("F7", VoicingType::rootlessLeftHand, sevenThreeThirteen);
+
+    CHECK (! onF7.met());
+    CHECK (mentionsExtra (onF7, "13"));
+
+    CHECK (read ("F7", VoicingType::rootlessLeftHand, sevenThreeThirteen, true).met());
+    CHECK (read ("F13", VoicingType::rootlessLeftHand, sevenThreeThirteen).met());
+}
+
+TEST ("the counterexamples: a half-diminished chord still wants its 3rd")
+{
+    /*  Two Dm7b5 left hands from the same player. The common one is the three
+        essentials with the root left to the bass, and it is met.
+
+        The other is `G Ab C` - 11, b5, b7, with **no b3** - which they called
+        "pretty unconventional" but use. It is **rejected in both settings**,
+        because `Dm7b5` names no 11th for the 3rd to hand its job to, so the
+        clause above does not reach it and the b3 stays a required guide tone.
+
+        **That verdict is recorded rather than settled.** Whether a sounding
+        11th should excuse a missing 3rd on qualities other than a dominant 11
+        is an open research question - see `docs/research/OMISSION.md` - and the
+        player does not know the answer either. The row is here so that nobody
+        loosens the rule by accident while the question is open: if the research
+        says otherwise, this test is the thing that should fail first.  */
+    CHECK (read ("Dm7b5", VoicingType::rootlessLeftHand, { 68, 72, 77 }).met());
+
+    for (auto loose : { false, true })
+    {
+        const auto reading = read ("Dm7b5", VoicingType::rootlessLeftHand,
+                                   { 67, 68, 72 }, loose);
+
+        CHECK (! reading.met());
+        CHECK (mentions (reading, "b3"));
+    }
 }

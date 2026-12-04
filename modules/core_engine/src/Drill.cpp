@@ -26,39 +26,51 @@ namespace
         std::vector<ChordTone> alterations;  ///< at least one, when non-empty
     };
 
-    /*  Whether the symbol names a natural 11th, which is what lets its 3rd go.
+    /*  **Whether the 11th that is standing in for the 3rd actually sounded.**
 
-        On an `Fm11` the 11th sits a tone above the 3rd and takes over its
-        function, and on a dominant 11th the two actively clash - which is why
-        `C11` is played as `C9sus4` by almost everybody. So the quartal voicing
-        `F C G Bb Eb` is a real Fm11 with no 3rd in it. A `#11` does **not**
-        count: it colours the chord rather than standing in for the 3rd.
+        The condition that turns `eleventhStandsInForTheThird()` from a fact
+        about the symbol into a fact about what was played, and the drill needs
+        both. Without it, excusing the 3rd on a `C11` lets a plain C9 through -
+        `Bb D G`, 7-9-5 - because the 3rd is excused, the b7 is there and the
+        tension check below is satisfied by the 9th, so nothing notices that the
+        chord's own 11th was never played. The rule is "the 11 takes the 3rd's
+        place": no 11, no excuse.
     */
-    bool namesAnEleventh (const ChordSymbol& chord)
+    bool eleventhSounded (const ChordSymbol& chord, const Voicing& played)
     {
-        for (const auto& tone : chord.chordTones())
-            if (tone.label == "11")
-                return true;
-
-        return false;
+        return played.containsPitchClass (toPitchClass (chord.root() + 5));
     }
 
-    WhatIsAskedFor askedFor (const DrillTask& task)
+    WhatIsAskedFor askedFor (const DrillTask& task, const Voicing& played)
     {
         WhatIsAskedFor asked;
 
-        /*  The 3rd is a guide tone and normally required. It is let go in one
-            stated case: the looseness setting is on **and** the symbol names an
-            11th to take its place. That is the only omission on the list that
-            is not already covered by the root and fifth rules below, and the
-            list is deliberately short - what is commonly omitted per quality
-            wants researching rather than guessing, and the counterexamples in
-            `DrillTests.cpp` are where each answer lands.
+        /*  The 3rd is a guide tone and normally required. Two stated cases let
+            it go, and they are split on the **third's quality** rather than on
+            the looseness setting, because the two intervals are not the same
+            problem:
+
+            - **A major 3rd under a natural 11th is a minor 9th**, which is the
+              harshest clash in the vocabulary. `C11` is played as `C9sus4` by
+              almost everybody - the voicing a player reaches for is the maj7 a
+              whole step below the root - so the 3rd is **not required in either
+              setting**. Demanding it meant a strict drill insisting on the one
+              voicing nobody plays, which this file's own comment said while the
+              code did the opposite.
+            - **A minor 3rd under a natural 11th is a whole tone**, which is
+              mild. Dropping it is a matter of taste, so it stays behind the
+              player's looseness setting: an `Fm11` without its 3rd is met in
+              loose and rejected with the reason in strict.
+
+            Both need the 11th to have actually sounded. See `eleventhSounded`.
 
             Note what this never does: a Gm7 on a Gm11 drill still fails in
             either setting, because dropping every tension the symbol names is
             the symbol's content going missing rather than a convention. */
-        const auto thirdMayGo = task.allowExtraExtensions && namesAnEleventh (task.chord);
+        const auto standsIn = task.chord.eleventhStandsInForTheThird()
+                           || (task.allowExtraExtensions && task.chord.namesANaturalEleventh());
+
+        const auto thirdMayGo = standsIn && eleventhSounded (task.chord, played);
 
         /*  The guide tones are the chord - the 3rd and 7th, or the 6th where
             that is what the symbol puts in the seventh's place. `guideTones()`
@@ -131,7 +143,7 @@ namespace
         if (played.isEmpty())
             return verdict;
 
-        const auto wants = askedFor (task);
+        const auto wants = askedFor (task, played);
 
         for (const auto& tone : wants.required)
             if (! sounded (task.chord, played, tone))
@@ -310,7 +322,17 @@ DrillReading readDrill (const DrillTask& task, const Voicing& played)
             if (! reading.played.empty() && reading.played != asked)
                 reading.summary += ", so on its own it reads as " + reading.played;
 
-            reading.summary += " - a common way to voice it, and the 3rd would settle it.";
+            /*  **The second half of that sentence forks, because on a dominant
+                11th it was backwards.** Adding the 3rd to an `Fm11` settles
+                what the chord is - a whole tone under the 11th, mild. Adding it
+                to a `C11` is a minor 9th under the 11th and is the one thing
+                the voicing is avoiding: it would not settle the chord, it would
+                clash. Saying "the 3rd would settle it" there contradicted both
+                this file's own rule and the finding the analyser makes. */
+            reading.summary += task.chord.eleventhStandsInForTheThird()
+                                 ? " - which is how this chord is voiced; the 3rd "
+                                   "would clash with the 11th rather than settle it."
+                                 : " - a common way to voice it, and the 3rd would settle it.";
         }
     }
     else if (! reading.missing.empty())

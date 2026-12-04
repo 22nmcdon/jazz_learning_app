@@ -67,6 +67,7 @@ for the counterexample list in `tests/DrillTests.cpp`.
 |---|---|---|
 | Extra tensions — Gm11 on a Gm7 drill | rejected | **accepted** |
 | A commonly-omitted note — no 3rd on an Fm11 | rejected, with the reason | **accepted**, with the reason |
+| No 3rd on a **C11** | **fine** | fine |
 | A Gm7 on a Gm11 drill | rejected | **still rejected** |
 | A non-altered 5th absent | fine | fine |
 
@@ -79,12 +80,29 @@ F9sus4 — a common way to voice it, and the 3rd would settle it"* — and the
 setting only decides whether it counts.
 
 **The omission list is deliberately short**: the 5th always, the root per
-shape, and the 3rd where the symbol names a natural 11th (on an `Fm11` the
-11th takes the 3rd's function; on a dominant 11th the two clash, which is why
-`C11` is played as `C9sus4` by almost everybody). A `♯11` does not count — it
-colours the chord rather than replacing the 3rd. **What else is commonly
-omitted, per quality, is unresearched**, and it is the thing in this file most
-likely to be wrong. It grows by counterexample, not by reasoning.
+shape, and the 3rd where a natural 11th stands in for it. A `♯11` does not
+count — it colours the chord rather than replacing the 3rd.
+
+**That last one splits on the third's quality, and it took research plus a
+voicing to get right.** A major 3rd under a natural 11th is a **minor 9th**,
+the harshest clash in the vocabulary — so on a dominant 11th the 3rd is not
+required in *either* setting. A minor 3rd under the same 11th is a whole tone,
+which is mild, so on an m11 dropping it is taste and stays behind the looseness
+box. `ChordSymbol::eleventhStandsInForTheThird()` is the one copy of that rule,
+and its third condition is the one that is easy to miss: the chord needs a
+**seventh**, because `add11` parses to the same extension as `11` and a
+`Cadd11` is a triad whose 3rd is exactly what was asked for.
+
+Both halves require the **11th to have actually sounded**. Without that,
+excusing the 3rd on a `C11` passes a plain C9 — `B♭ D G` — since the ♭7 is
+there and the 9th satisfies the tension check, and nothing notices the chord's
+own 11th was never played. *The 11 takes the 3rd's place* has to mean the 11 is
+there.
+
+For what else is commonly omitted, per quality, see
+[`research/OMISSION.md`](research/OMISSION.md) — and the bar it has to clear
+before it reaches the engine. The list still grows by counterexample; the
+research tells you where to look for one.
 
 ---
 
