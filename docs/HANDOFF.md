@@ -153,13 +153,34 @@ someone takes it back.
 
 ## Not built
 
-**There are no unbuilt features left** - what follows is one unexamined
-symptom, and then the decisions. Everything else in this file is a loose end.
+**One unbuilt feature, which is the drill page's own stage nine** - then one
+unexamined symptom, and then the decisions. Everything else in this file is a
+loose end.
 
 The last feature to go was **line suggestions** (`fdd19e0`, `95fc0b3`): solo
 practice writes a line now as well as reading one, and the dock button says
 *Show me a line* where it used to say *Which scale?*. What the design question
 turned out to need is in `docs/SOLO_PRACTICE.md`.
+
+- **The transition trainer, and the scale and progression drills beside it.**
+  The drill frame asks for a chord and a shape. Stage nine of the same plan
+  asks the other question: give the player **two** chords and have them find
+  the way from one to the other, with a hint that asks *which kind* of
+  transition is wanted - classical, jazzy, one chord, two chords, traditional
+  harmony, gospel. The owner's worked example is `Gm11 → Fm11` by way of
+  `C7♯9♯5`.
+  It belongs in core as `transitionsBetween`, and the reason is that its
+  **second caller is the reharmoniser**: nearly every device it needs is in
+  `Reharmonizer.cpp` already, asked as "what else could this bar be" rather
+  than "what goes in the gap". `docs/research/TRANSITIONS.md` has the research
+  and, in its preface, the overlap written out row by row - plus the four
+  things that research does **not** cover, two of which would block work:
+  common-practice harmony is absent entirely, though *classical* and
+  *traditional harmony* are two of the six hints the feature was specified
+  with, and every worked example in it is a cadence onto a tonic, while a
+  trainer is handed arbitrary pairs like the owner's own.
+  So this stays a note rather than a plan, and the way in is **a style at a
+  time, each asked about first**.
 
 - **Metronome jitter.** Not investigated. Every beat time is an origin plus a
   beat count at one spacing (see `CLAUDE.md`), so start by checking whether the

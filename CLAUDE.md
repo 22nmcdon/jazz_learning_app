@@ -10,9 +10,9 @@ holds the evidence.** Solo practice is in `docs/SOLO_PRACTICE.md`, comping in
 
 **The third shelf is new and has its own bar.** `docs/research/` keeps the
 research this project is handed, whole and with its own caveats intact — one
-file per topic, each cited from the feature doc that acts on it. Keeping it
-apart from the arguments is the point, because research is **evidence, not
-authority**:
+file per topic, each cited from the feature doc that acts on it — or, where
+nothing acts on it yet, from `docs/HANDOFF.md`. Keeping it apart from the
+arguments is the point, because research is **evidence, not authority**:
 
 > A rule enters the engine when it is **structurally derivable** or **confirmed
 > by a counterexample somebody played**.
@@ -22,6 +22,13 @@ confirmed most of the drill's rule, changed one verdict, and had five of its
 recommendations declined — one of which would have rejected a voicing the
 project owner plays. Its own preface lists which claims became code and which
 did not.
+
+The transition research (`docs/research/TRANSITIONS.md`) is the other shape this
+shelf takes: it arrived **before** the feature it is for, so its preface is a
+reading rather than a verdict — what the engine already holds under another
+name, and the four things the report does not cover. A file here is allowed to
+be evidence nothing has acted on. What it is not allowed to be is evidence
+whose distance from the code nobody has written down.
 
 Read the relevant doc before touching
 `LineAnalyzer`, `Comping.h`/`compPlan()`, `Rhythm.h` or `PracticeLog.h`. For
