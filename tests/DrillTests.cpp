@@ -301,3 +301,73 @@ TEST ("every example a reading offers passes the task it was offered for")
     //  And it was not vacuous: examples really were offered.
     CHECK (offered > 0);
 }
+
+//==============================================================================
+TEST ("every task in every set is satisfiable by the hand it names")
+{
+    /*  The drill's other half of the same promise: not only must an offered
+        example pass, a task must be *possible* before it is set at all. A
+        player handed an exercise no hand of theirs can do concludes they cannot
+        play, when the truth is that nobody with that hand can.
+    */
+    for (const auto& set : drillSets())
+        for (const auto& task : set.tasks)
+            CHECK (canBePlayed (task));
+}
+
+TEST ("a task no hand of that size can play is not offered")
+{
+    /*  Measured, because a filter that never fires is indistinguishable from
+        one that is not wired up. Sweeping the reach from three semitones:
+
+            reach  3  4  5  6  7 ... 16
+            ii-V-I 0  0  0  4 12 ... 12     (rootless, three or four notes)
+            11ths  0  0  4  4  4 ...  4
+            two-handed altered           8 at every reach
+
+        Two things that read as odd and are not. The minor 11ths survive a
+        smaller hand than the ii-V-I does, because `Bb-F-C` over Gm11 fits
+        inside a fifth while a rootless Dm7 has its guide tones further apart.
+        And the two-handed set survives everything, because with two hands each
+        half only has to hold two notes - the reach is a *one-hand* span, and
+        splitting at the widest gap is exactly what two hands do.
+    */
+    const auto& set = drillSetFor ("rootless-ii-v-i");
+
+    CHECK (tasksWithin (set, 4).empty());
+    CHECK_EQ (tasksWithin (set, 7).size(), set.tasks.size());
+    CHECK_EQ (tasksWithin (set, oneHandByDefault).size(), set.tasks.size());
+
+    //  A tenth takes nothing away that a ninth could play.
+    CHECK (tasksWithin (set, 16).size() >= tasksWithin (set, oneHandByDefault).size());
+}
+
+TEST ("a reach the catalogue cannot reject still hides nothing")
+{
+    /*  The honest statement of what this setting buys *today*: on the three
+        sets written so far, every real hand - an octave and up - can play
+        every task, so the filter costs nothing and hides nothing. It is here
+        for the catalogue to come and for the wide shapes, and saying so is
+        better than a claim nobody can check.
+    */
+    for (const auto& set : drillSets())
+        for (auto reach : { 12, 14, 16, 19 })
+            CHECK_EQ (tasksWithin (set, reach).size(), set.tasks.size());
+}
+
+TEST ("the reach reaches the reading, not only the offer")
+{
+    /*  Bb3 D4 F4 A4 is Gm11 without its root, four notes inside eleven
+        semitones. Whether that is one hand or two is a question about the
+        hand, and the drill's verdict has to follow it: asked for as a rootless
+        left hand it is met by a player who can span eleven semitones and is
+        the wrong shape for one who cannot. */
+    auto task = taskFor ("Gm11", VoicingType::rootlessLeftHand);
+    const auto voicing = Voicing::fromNotes ({ 58, 62, 65, 69 });
+
+    task.reachSemitones = 10;
+    CHECK (! readDrill (task, voicing).isTheShape);
+
+    task.reachSemitones = 12;
+    CHECK (readDrill (task, voicing).isTheShape);
+}

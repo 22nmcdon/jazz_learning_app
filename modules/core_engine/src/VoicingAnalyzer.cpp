@@ -40,8 +40,22 @@ bool VoicingAnalyzer::expectsRoot (VoicingType type)
            || type == VoicingType::spread || type == VoicingType::solo;
 }
 
-VoicingType VoicingAnalyzer::classify (const Voicing& voicing, const ChordSymbol& chord)
+VoicingType VoicingAnalyzer::classify (const Voicing& voicing, const ChordSymbol& chord,
+                                       int reachSemitones)
 {
+    /*  Two boundaries here are the same question - is this wider than one hand?
+        - asked in two places, so both move with the player's reach.
+
+        `widerThanAHand` was 14 and `widerStill` 19. The five semitones between
+        them are **inherited rather than derived**: a rooted voicing naturally
+        spans further than a rootless one, because the root sits under the chord
+        instead of in it, so the point at which it stops being root position and
+        starts being spread was always further out. That gap is kept as it was
+        and shifts with the reach; nothing here claims to have re-measured it.
+    */
+    const auto widerThanAHand = reachSemitones;
+    const auto widerStill = reachSemitones + 5;
+
     if (voicing.isEmpty())
         return VoicingType::unknown;
 
@@ -61,7 +75,7 @@ VoicingType VoicingAnalyzer::classify (const Voicing& voicing, const ChordSymbol
         for (std::size_t i = 1; i < voicing.midiNotes.size(); ++i)
             widestGap = std::max (widestGap, voicing.midiNotes[i] - voicing.midiNotes[i - 1]);
 
-        if (voicing.size() >= 4 && (widestGap >= 7 || voicing.spanInSemitones() > 14))
+        if (voicing.size() >= 4 && (widestGap >= 7 || voicing.spanInSemitones() > widerThanAHand))
             return VoicingType::twoHandedRootless;
 
         return VoicingType::rootlessLeftHand;
@@ -85,7 +99,7 @@ VoicingType VoicingAnalyzer::classify (const Voicing& voicing, const ChordSymbol
     // low down - the root with its fifth, seventh or octave - then a leap, then
     // the colour in the right hand. The leap is what tells it from a voicing
     // that merely happens to be wide.
-    if (bassIsRoot && voicing.size() >= 4 && voicing.spanInSemitones() > 19)
+    if (bassIsRoot && voicing.size() >= 4 && voicing.spanInSemitones() > widerStill)
     {
         const auto leftHand = voicing.midiNotes[1] - voicing.midiNotes[0];
         const auto toTheRightHand = voicing.midiNotes[2] - voicing.midiNotes[1];
@@ -94,7 +108,7 @@ VoicingType VoicingAnalyzer::classify (const Voicing& voicing, const ChordSymbol
             return VoicingType::solo;
     }
 
-    if (voicing.spanInSemitones() > 19)
+    if (voicing.spanInSemitones() > widerStill)
         return VoicingType::spread;
 
     return bassIsRoot ? VoicingType::rootPosition : VoicingType::spread;
@@ -103,7 +117,7 @@ VoicingType VoicingAnalyzer::classify (const Voicing& voicing, const ChordSymbol
 VoicingAnalysis VoicingAnalyzer::analyse (const Voicing& voicing, const ChordSymbol& chord) const
 {
     VoicingAnalysis analysis;
-    analysis.type = classify (voicing, chord);
+    analysis.type = classify (voicing, chord, options.reachSemitones);
 
     if (voicing.isEmpty())
     {

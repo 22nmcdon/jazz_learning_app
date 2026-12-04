@@ -62,6 +62,19 @@ public:
         /** Include example voicings when the played one can be improved. */
         bool includeExamples { true };
 
+        /** How far the player's hand stretches, in semitones.
+
+            A 9th by default, which is what every judgment here assumed before
+            anybody could say otherwise. A tenth is 16.
+
+            It is what tells one hand from two, and that is a fact about the
+            player rather than about the voicing: four notes spanning fifteen
+            semitones are a comfortable left hand for one pianist and a
+            two-handed voicing for another, so "that is two hands" was being
+            said on behalf of a hand nobody had measured.
+        */
+        int reachSemitones { oneHandByDefault };
+
         /** The shape the player is working on.
 
             Set this and the analyser judges the voicing as an exercise as well
@@ -78,8 +91,20 @@ public:
 
     VoicingAnalysis analyse (const Voicing& voicing, const ChordSymbol& chord) const;
 
-    /** Works out how the player laid the voicing out. */
-    static VoicingType classify (const Voicing& voicing, const ChordSymbol& chord);
+    /** Works out how the player laid the voicing out.
+
+        @param reachSemitones  how far the hand stretches. Two of the shape
+                 boundaries are "wider than one hand" asked in different
+                 contexts, so both move with it: a voicing that is a rootless
+                 left hand for a tenth is two hands for a ninth, and that is
+                 the right answer in each case rather than a disagreement.
+
+        Defaulted so that the four callers that have no player in mind - the
+        line analyser reading a chord inside a solo, and the tests - carry on
+        reading exactly as they did.
+    */
+    static VoicingType classify (const Voicing& voicing, const ChordSymbol& chord,
+                                 int reachSemitones = oneHandByDefault);
 
     /** True for the shapes that put the root underneath the chord. */
     static bool expectsRoot (VoicingType type);

@@ -153,6 +153,77 @@ drill *grades* is decidable — set membership over pitch classes — so a model
 there would be slower, unexplainable, and occasionally wrong about something
 definitionally true.
 
+## How far the hand stretches is a fact about the player
+
+The engine used to assert a hand. `VoicingAnalyzer::classify` had two
+boundaries — a span over 14 semitones means "not one hand" for a rootless
+voicing, over 19 for a rooted one — and both were the same question asked in
+two contexts about a hand nobody had measured. Four notes spanning fifteen
+semitones are a comfortable left hand for one pianist and a two-handed voicing
+for another, so *"that is two hands"* was a verdict delivered on somebody
+else's behalf.
+
+So a reach in semitones is a setting: `oneHandByDefault`, a 9th, which is what
+the engine always assumed. It is **one** constant for three fields —
+`VoicingAnalyzer::Options`, a `DrillTask`, and `VoicingSearch`, which had the
+field already and defaulted to a tenth on its own. Two defaults for the same
+hand is the drift this is meant to avoid, so the search now shares the
+constant and the funnel measurement states its tenth out loud instead of
+inheriting it.
+
+Three things it deliberately does not do.
+
+- **The five semitones between the two boundaries are inherited, not
+  re-derived.** A rooted voicing naturally spans further than a rootless one,
+  because the root sits under the chord rather than in it, so the point where
+  root position becomes *spread* was always further out than the point where a
+  left hand becomes two hands. The gap moves with the reach; nothing here
+  claims to have measured it afresh.
+- **`Voicing.cpp`'s `twoHandedReach = 24` is left alone.** Its own comment says
+  what it is: how far above its anchor a two-handed voicing reaches, used to
+  widen the comping anchor sweep. That is a two-handed **layout width**,
+  bounded by where a player puts their hands rather than by how far one hand
+  stretches, and scaling it with hand size would change what the band plays on
+  the strength of a guess.
+- **`classify` takes the reach as a defaulted argument**, so the callers with
+  no player in mind — the line analyser reading a block chord inside a solo,
+  and the tests — read exactly as they did. A negative control asserts that:
+  over every voicing `idiomaticVoicings` offers for seven symbols in four
+  shapes, a call naming no hand classifies identically to one naming the
+  default.
+
+### What it buys, measured
+
+The first payoff is that **a drill nobody with that hand can play is not
+offered** — `canBePlayed`, which asks `anyVoicingWithin` whether some voicing
+inside the reach meets the task, and stops at the first one it finds. The
+search runs there with its three quality bars **down**: *"nothing pretty fits"*
+and *"nothing fits"* are different answers, and only the second should hide an
+exercise.
+
+Sweeping the reach over the three sets written so far:
+
+| reach (semitones) | 3 | 4 | 5 | 6 | 7 | … | 16 |
+|---|---|---|---|---|---|---|---|
+| Rootless ii-V-I (12 tasks) | 0 | 0 | 0 | 4 | 12 | | 12 |
+| Minor 11ths (4) | 0 | 0 | 4 | 4 | 4 | | 4 |
+| Altered dominants, two hands (8) | 8 | 8 | 8 | 8 | 8 | | 8 |
+
+Two rows read as odd and are not. The minor 11ths survive a smaller hand than
+the ii-V-I does, because `B♭–F–C` over Gm11 fits inside a fifth while a
+rootless Dm7's guide tones sit further apart. And the two-handed set survives
+everything, because with two hands each half only has to hold two notes — the
+reach is a *one-hand* span, and splitting a voicing at its widest gap is
+exactly what two hands do.
+
+**And the honest conclusion: on today's catalogue the filter hides nothing.**
+Every task is playable from seven semitones up, so every real hand can play
+all of them. A test asserts exactly that, which is better than a filter nobody
+can tell is wired up. It is here for the catalogue to come, and the second
+payoff arrives immediately regardless: a drill's *verdict* now follows the
+hand. `B♭ D F A` over Gm11 is a rootless left hand asked of a player who can
+span eleven semitones and the wrong shape asked of one who cannot.
+
 ## A related gap, written down rather than fixed
 
 `ChordIdentifier::identify()` takes a voicing and **nothing else**. It is the

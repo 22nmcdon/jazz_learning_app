@@ -51,6 +51,21 @@ struct DrillTask
         Only the examples read it; a player is not marked for register here. */
     int anchorNote { 53 };  ///< F3
 
+    /** How far the player's hand stretches, in semitones. A 9th by default.
+
+        It does two jobs here, and the first is the one that matters: a task no
+        hand of this size can play is **not offered** (`canBePlayed`). A drill
+        that cannot be done is worse than no drill - the player concludes they
+        cannot play, when the truth is that nobody with that hand can.
+
+        The second is that it reaches `VoicingAnalyzer::classify` through
+        `Options::reachSemitones`, so "that is two hands" is said about this
+        player's hands. The same four notes spanning fifteen semitones are a
+        rootless left hand for a tenth and a two-handed voicing for a ninth,
+        and each is the right verdict for the hand that was asked about.
+    */
+    int reachSemitones { oneHandByDefault };
+
     /** Let tensions the symbol does not name count anyway.
 
         Off by default, because a drill is for practising the chord that is
@@ -153,6 +168,20 @@ struct DrillReading
 /** Reads one attempt at one task. */
 DrillReading readDrill (const DrillTask& task, const Voicing& played);
 
+/** Whether some voicing within `task.reachSemitones` meets the task.
+
+    Asked of a task before it is offered, so the answer has to be about the
+    hand rather than about taste: the search runs with its quality bars down
+    (`avoidDoublings`, `avoidWideGaps`, `guideToneAtTheBottom`), because
+    "nothing pretty fits" and "nothing fits" are different answers and only the
+    second one should hide a drill.
+
+    It is `meets` that decides, which is the same rule `readDrill` marks with
+    and the same one the examples are filtered through - one copy, so the app
+    cannot set a task it would refuse to pass.
+*/
+bool canBePlayed (const DrillTask& task);
+
 /** A written-down run of tasks: what a practice session is.
 
     Content rather than theory, which is why there are few of these and each
@@ -177,5 +206,15 @@ const std::vector<DrillSet>& drillSets();
     key this version has renamed should still put a drill up.
 */
 const DrillSet& drillSetFor (std::string_view key);
+
+/** @p set's tasks as a hand of @p reachSemitones would be given them: the reach
+    written onto each one, and the ones that hand cannot play left out.
+
+    The reach is applied here rather than stored in the catalogue because it is
+    a fact about the player and `drillSets()` is content - the same written-down
+    set is a different run of tasks for a different pair of hands, which is the
+    whole point of the setting.
+*/
+std::vector<DrillTask> tasksWithin (const DrillSet& set, int reachSemitones);
 
 } // namespace jazz::core

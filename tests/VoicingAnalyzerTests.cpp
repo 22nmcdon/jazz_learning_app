@@ -883,6 +883,11 @@ TEST ("the quality bars prune, and the measurement is the point")
     VoicingSearch facts;
     facts.twoHands = true;
     facts.mostNotes = 7;
+
+    /*  A tenth per hand, said out loud rather than taken from the default:
+        the counts below are a measurement, and a measurement whose conditions
+        move with somebody else's default is not one. */
+    facts.reachSemitones = 16;
     facts.avoidDoublings = false;
     facts.avoidWideGaps = false;
     facts.guideToneAtTheBottom = false;
@@ -896,4 +901,99 @@ TEST ("the quality bars prune, and the measurement is the point")
     CHECK (loose > 20000);              // the facts alone are not a filter
     CHECK (tight < loose / 10);         // the bars are worth an order of magnitude
     CHECK (tight > 500);                // and they do not finish the job
+}
+
+//==============================================================================
+TEST ("how far a hand stretches decides where one hand ends and two begin")
+{
+    /*  Two of `classify`'s boundaries are the same question - is this wider
+        than one hand? - and both were fixed numbers standing in for a hand
+        nobody had measured. Each moves with the player's reach now.
+
+        Bb3 D4 F4 A4 is Gm11 rootless, four notes spanning eleven semitones,
+        with no gap wide enough to say "two hands" on its own. So the span is
+        what decides, and it decides differently for different hands - which is
+        the right answer in both cases rather than a disagreement.
+    */
+    const auto gm11 = chordFrom ("Gm11");
+    const auto rootless = Voicing::fromNotes ({ 58, 62, 65, 69 });
+
+    CHECK_EQ (rootless.spanInSemitones(), 11);
+    CHECK (VoicingAnalyzer::classify (rootless, gm11, 10) == VoicingType::twoHandedRootless);
+    CHECK (VoicingAnalyzer::classify (rootless, gm11, 12) == VoicingType::rootlessLeftHand);
+
+    /*  And the second boundary, five semitones further out, on a rooted
+        voicing: G3 up to C5 is seventeen semitones, root position for a hand
+        that can be asked for twelve and spread for one that cannot. The five
+        semitones between the two boundaries are inherited, not re-derived. */
+    const auto rooted = Voicing::fromNotes ({ 55, 58, 62, 65, 69, 72 });
+
+    CHECK_EQ (rooted.spanInSemitones(), 17);
+    CHECK (VoicingAnalyzer::classify (rooted, gm11, 10) == VoicingType::spread);
+    CHECK (VoicingAnalyzer::classify (rooted, gm11, 12) == VoicingType::rootPosition);
+}
+
+TEST ("the default reach is the hand every judgment here used to assume")
+{
+    /*  The negative control for the parameter: a call that names no hand must
+        read exactly as it did before there was one to name, or every existing
+        caller - the line analyser reading a chord inside a solo among them -
+        has quietly changed its mind.
+    */
+    const char* symbols[] = { "Cmaj7", "Dm7", "G7", "Gm11", "G7alt", "C6", "Cm7b5" };
+    auto compared = 0;
+
+    for (const auto* symbol : symbols)
+    {
+        const auto chord = chordFrom (symbol);
+
+        for (auto type : { VoicingType::rootlessLeftHand, VoicingType::twoHandedRootless,
+                           VoicingType::rootPosition, VoicingType::solo })
+            for (auto density : { VoicingDensity::plain, VoicingDensity::rich })
+                for (const auto& voicing : idiomaticVoicings (chord, type,
+                                                              naturalAnchorFor (type), density))
+                {
+                    ++compared;
+                    CHECK (VoicingAnalyzer::classify (voicing, chord)
+                           == VoicingAnalyzer::classify (voicing, chord, oneHandByDefault));
+                }
+    }
+
+    //  A negative control passes when it is empty, so say how much it saw.
+    CHECK (compared > 50);
+}
+
+TEST ("asking whether one exists is not asking whether one is near the top")
+{
+    /*  Why `anyVoicingWithin` exists rather than callers sifting
+        `voicingsWithin`'s answer. That answer is ranked and capped, so a
+        voicing the rules accept can be absent from it - and "not in the best
+        twelve" is a different answer from "does not exist". A drill that
+        confused the two would hide an exercise that is perfectly playable.
+
+        Demonstrated on the accepted voicing the ranking likes least, which is
+        in the full list by construction and not in the capped one.
+    */
+    const auto fm11 = chordFrom ("Fm11");
+
+    VoicingSearch everything;
+    everything.most = 100000;
+
+    const auto all = voicingsWithin (fm11, everything);
+    CHECK (all.size() > 12);
+
+    const auto& worst = all.back();
+    const auto isWorst = [&] (const Voicing& voicing) { return voicing.midiNotes == worst.midiNotes; };
+
+    VoicingSearch capped;   // the default cap
+    auto inTheList = false;
+
+    for (const auto& voicing : voicingsWithin (fm11, capped))
+        inTheList = inTheList || isWorst (voicing);
+
+    CHECK (! inTheList);
+    CHECK (anyVoicingWithin (fm11, capped, isWorst));
+
+    //  And it says no when it means no, rather than only ever yes.
+    CHECK (! anyVoicingWithin (fm11, capped, [] (const Voicing&) { return false; }));
 }

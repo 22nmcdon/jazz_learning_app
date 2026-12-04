@@ -3,6 +3,7 @@
 #include "jazz/core/ChordSymbol.h"
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -39,6 +40,22 @@ struct Voicing
     /** "Eb3 G3 Bb3 D4" */
     std::string describe (Accidental accidental = Accidental::flats) const;
 };
+
+/** The hand every judgment in this engine assumed before one could be stated:
+    a 9th, in semitones. A tenth is 16.
+
+    Named once and shared, because it is the default in three places - the
+    analyser's options, a drill's task and `VoicingSearch` - and three copies
+    of a number is three chances to drift. A player's own reach replaces it;
+    nothing reads differently until one is given.
+
+    It is a **one-hand** span, which is the distinction `Voicing.cpp`'s
+    `twoHandedReach` is on the other side of: that one is how wide a
+    two-handed voicing is laid out, bounded by where the arms go rather than
+    by how far a hand stretches, so it does not move with this. See
+    `docs/DRILLS.md`.
+*/
+constexpr int oneHandByDefault = 14;
 
 /** How a voicing is laid out on the keyboard. The analyser judges a voicing
     against the expectations of its own type: a rootless left-hand voicing is
@@ -213,7 +230,7 @@ struct VoicingSearch
 {
     /** The widest stretch one hand may be asked for, in semitones. A tenth is
         16; `twoHands` doubles what the whole voicing may span. */
-    int reachSemitones { 16 };
+    int reachSemitones { oneHandByDefault };
 
     /** Whether the voicing may be split across both hands. With one hand the
         whole voicing fits inside the reach; with two, each half does. */
@@ -263,6 +280,21 @@ std::vector<Voicing> voicingsWithin (const ChordSymbol& chord, VoicingSearch sea
     with a number rather than an opinion.
 */
 std::size_t countVoicingsWithin (const ChordSymbol& chord, VoicingSearch search);
+
+/** Whether *any* voicing the search accepts also satisfies @p alsoWanted.
+
+    Stops at the first one, which is why it exists rather than callers sifting
+    `voicingsWithin`'s answer: that list is ranked and capped at `most`, so
+    "none of the twelve best qualify" is not the same answer as "none exists",
+    and raising the cap until it is means building thousands of voicings in
+    order to throw them away.
+
+    This is the question a drill asks before it offers a task - *can this hand
+    play this chord in this shape at all* - and asking it the other way round
+    is how a practice app ends up setting an exercise nobody can do.
+*/
+bool anyVoicingWithin (const ChordSymbol& chord, VoicingSearch search,
+                       const std::function<bool (const Voicing&)>& alsoWanted);
 
 /** The register a shape belongs in - the lowest note it should reach for.
 

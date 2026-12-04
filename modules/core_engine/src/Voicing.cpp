@@ -1067,7 +1067,12 @@ namespace
         return cost;
     }
 
-    /** Walks every voicing of @p chord inside @p search, calling @p visit. */
+    /** Walks every voicing of @p chord inside @p search, calling @p visit.
+
+        @p visit returns whether to carry on, so a caller that only wants to
+        know whether *one* voicing exists stops at it rather than enumerating
+        half a million note sets to answer yes.
+    */
     template <typename Fn>
     void sweepVoicings (const ChordSymbol& chord, const VoicingSearch& search, Fn&& visit)
     {
@@ -1103,7 +1108,8 @@ namespace
             if (notes.back() - notes.front() > search.reachSemitones * (search.twoHands ? 3 : 1))
                 continue;
 
-            visit (Voicing::fromNotes (std::move (notes)));
+            if (! visit (Voicing::fromNotes (std::move (notes))))
+                return;
         }
     }
 }
@@ -1116,6 +1122,8 @@ std::vector<Voicing> voicingsWithin (const ChordSymbol& chord, VoicingSearch sea
     {
         if (searchAccepts (chord, voicing, search))
             kept.push_back ({ searchCost (chord, voicing, search), std::move (voicing) });
+
+        return true;
     });
 
     std::stable_sort (kept.begin(), kept.end(),
@@ -1143,9 +1151,27 @@ std::size_t countVoicingsWithin (const ChordSymbol& chord, VoicingSearch search)
     {
         if (searchAccepts (chord, voicing, search))
             ++accepted;
+
+        return true;
     });
 
     return accepted;
+}
+
+bool anyVoicingWithin (const ChordSymbol& chord, VoicingSearch search,
+                       const std::function<bool (const Voicing&)>& alsoWanted)
+{
+    auto found = false;
+
+    sweepVoicings (chord, search, [&] (const Voicing& voicing)
+    {
+        if (searchAccepts (chord, voicing, search) && (! alsoWanted || alsoWanted (voicing)))
+            found = true;
+
+        return ! found;
+    });
+
+    return found;
 }
 
 } // namespace jazz::core

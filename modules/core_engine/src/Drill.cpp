@@ -180,7 +180,46 @@ namespace
     {
         return ! played.isEmpty()
             && tonesOf (task, played).spellsTheChord
-            && VoicingAnalyzer::classify (played, task.chord) == task.shape;
+            && VoicingAnalyzer::classify (played, task.chord, task.reachSemitones) == task.shape;
+    }
+
+    /*  Two hands or one, which is a fact about the shape rather than a setting.
+        `expectsRoot` already answers a neighbouring question off the same enum;
+        this one has to be written out because "which shapes use both hands" is
+        not derivable from anything else in the enum. */
+    bool usesBothHands (VoicingType shape)
+    {
+        return shape == VoicingType::twoHandedRootless
+            || shape == VoicingType::solo
+            || shape == VoicingType::spread;
+    }
+
+    /** The search a task's own terms describe. */
+    VoicingSearch searchFor (const DrillTask& task)
+    {
+        VoicingSearch search;
+
+        search.reachSemitones = task.reachSemitones;
+        search.twoHands = usesBothHands (task.shape);
+        search.fewestNotes = 3;
+        search.mostNotes = search.twoHands ? 7 : 5;
+
+        /*  From where the shape sits upwards. A drill does not mark a player
+            for register, so this is only wide enough to settle the question -
+            two octaves for one hand, three for two - rather than the whole
+            keyboard, which would be a longer sweep for the same answer. */
+        search.lowestNote = task.anchorNote;
+        search.highestNote = task.anchorNote + (search.twoHands ? 36 : 24);
+
+        /*  The quality bars down: see `canBePlayed`'s comment. What stays on is
+            everything the sweep treats as a fact - every note belongs to the
+            chord, the guide tones sound, it fits the hands, nothing muddy low
+            down. */
+        search.avoidDoublings = false;
+        search.avoidWideGaps = false;
+        search.guideToneAtTheBottom = false;
+
+        return search;
     }
 
     std::string listOf (const std::vector<std::string>& labels)
@@ -228,6 +267,7 @@ DrillReading readDrill (const DrillTask& task, const Voicing& played)
     VoicingAnalyzer::Options how;
     how.practiseType = task.shape;
     how.includeExamples = true;
+    how.reachSemitones = task.reachSemitones;
 
     const auto analysis = VoicingAnalyzer (how).analyse (played, task.chord);
 
@@ -329,6 +369,12 @@ DrillReading readDrill (const DrillTask& task, const Voicing& played)
     }
 
     return reading;
+}
+
+bool canBePlayed (const DrillTask& task)
+{
+    return anyVoicingWithin (task.chord, searchFor (task),
+                             [&] (const Voicing& voicing) { return meets (task, voicing); });
 }
 
 namespace
@@ -438,6 +484,21 @@ const DrillSet& drillSetFor (std::string_view key)
             return set;
 
     return catalogue.front();
+}
+
+std::vector<DrillTask> tasksWithin (const DrillSet& set, int reachSemitones)
+{
+    std::vector<DrillTask> playable;
+
+    for (auto task : set.tasks)
+    {
+        task.reachSemitones = reachSemitones;
+
+        if (canBePlayed (task))
+            playable.push_back (std::move (task));
+    }
+
+    return playable;
 }
 
 } // namespace jazz::core
