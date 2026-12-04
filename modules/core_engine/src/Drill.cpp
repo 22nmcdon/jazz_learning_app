@@ -380,15 +380,55 @@ bool canBePlayed (const DrillTask& task)
                              [&] (const Voicing& voicing) { return meets (task, voicing); });
 }
 
-std::vector<Voicing> drillExamples (const DrillTask& task, int most,
-                                    const std::vector<int>& previousNotes)
+std::vector<DrillHint> drillExamples (const DrillTask& task, int most,
+                                      const std::vector<int>& previousNotes)
 {
+    std::vector<DrillHint> hints;
+
+    /*  The named ones first, heaviest first, and only the ones that meet this
+        task - a catalogued voicing is a better answer than anything the cost
+        function can rank to the top, and it is not exempt from the rule. */
+    auto named = namedVoicingsFor (task.chord);
+
+    std::stable_sort (named.begin(), named.end(),
+                      [] (const NamedVoicingMatch& a, const NamedVoicingMatch& b)
+                      { return a.named->weight > b.named->weight; });
+
+    for (auto& match : named)
+    {
+        if (static_cast<int> (hints.size()) >= most)
+            return hints;
+
+        if (meets (task, match.voicing))
+            hints.push_back ({ std::move (match.voicing), match.named });
+    }
+
     auto search = searchFor (task);
     search.most = most;
     search.previousNotes = previousNotes;
 
-    return voicingsWithin (task.chord, search,
-                           [&] (const Voicing& voicing) { return meets (task, voicing); });
+    const auto alreadyThere = [&hints] (const Voicing& voicing)
+    {
+        for (const auto& hint : hints)
+            if (hint.voicing.midiNotes == voicing.midiNotes)
+                return true;
+
+        return false;
+    };
+
+    for (auto& voicing : voicingsWithin (task.chord, search,
+                                         [&] (const Voicing& v) { return meets (task, v); }))
+    {
+        if (static_cast<int> (hints.size()) >= most)
+            break;
+
+        //  A searched voicing that happens to be a catalogued one is already
+        //  here, with its name on it.
+        if (! alreadyThere (voicing))
+            hints.push_back ({ std::move (voicing), nullptr });
+    }
+
+    return hints;
 }
 
 namespace

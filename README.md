@@ -29,7 +29,7 @@ all — see *Platform Notes* in [`CLAUDE.md`](CLAUDE.md).
 | `web` | **The user interface.** One page, served on the web and hosted by the app, plus the WebAssembly build, the offline worker and the smoke test that drives the built page. | engine API (as JSON) |
 | `app` | Platform shell: a webview showing `web/`, plus MIDI devices, the audio device and its electric piano, and file reading. | engine API, JUCE |
 | `assets` | What both shells need as files: the band's recorded instruments, and pdf.js. The app compiles these into its binary; `web/build.sh` copies them next to the page. | nothing |
-| `tests` | Engine unit tests (665), no JUCE, no third-party framework. | core engine, engine API |
+| `tests` | Engine unit tests (675), no JUCE, no third-party framework. | core engine, engine API |
 
 The core engine links no JUCE at all — that boundary is what keeps a future AUv3/VST3
 target possible without a rewrite, and the build enforces it (see below).
@@ -1239,6 +1239,13 @@ four notes are a left-hand voicing for a tenth and a two-handed one for a ninth.
 show you an Fm11 with an actual 11th in it, something the app's catalogue of stock shapes
 has no slot for. Every voicing it offers passes the drill it was offered for; a test says
 so, and so does the smoke check that drives the real page.
+
+**And where a voicing has somebody behind it, you are told whose it is.** Eight of them
+do: the six rootless A and B forms, the So What chord and Kenny Barron's minor, each
+carrying who to credit and where to go and check. They lead the hints — but they go
+through the same rule as everything else, so the rootless A form leads on a Gm11 and is
+not offered for a strict Dm7, because it sounds a 9th that symbol does not name. Eight
+rather than fifty on purpose: the bar for an entry is a source somebody can check.
 
 The reasoning, the four wrong versions of the rule and what killed each are in
 [`docs/DRILLS.md`](docs/DRILLS.md).

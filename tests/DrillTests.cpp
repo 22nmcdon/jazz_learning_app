@@ -393,7 +393,7 @@ TEST ("every hint meets the task it was offered for")
             for (const auto& hint : hints)
             {
                 ++offered;
-                CHECK (readDrill (task, hint).met());
+                CHECK (readDrill (task, hint.voicing).met());
             }
         }
 
@@ -413,7 +413,7 @@ TEST ("a hint can carry an 11th, which no slot pattern can")
     auto withIt = 0;
 
     for (const auto& hint : drillExamples (task, 12))
-        if (hint.containsPitchClass (eleventh))
+        if (hint.voicing.containsPitchClass (eleventh))
             ++withIt;
 
     CHECK (withIt > 0);
@@ -425,13 +425,67 @@ TEST ("a hint knows where the hand is coming from")
         what makes a hint usable in the middle of a set rather than only at the
         start of one. The nearest hint to a hand already in the lower register
         has to be lower than the nearest to one up an octave.
+
+        **Asked of the searched hints, not the first one**, and that is the
+        catalogue's doing rather than slack: a named voicing leads because of
+        what it is, and reordering Kenny Barron's minor by where the hand
+        happens to be would be ranking a credit by convenience. This test was
+        written before the catalogue and failed the moment it landed, which is
+        how the distinction got stated.
     */
     const auto task = taskFor ("Gm11", VoicingType::rootlessLeftHand);
 
-    const auto fromLow = drillExamples (task, 1, { 53, 57, 60 });
-    const auto fromHigh = drillExamples (task, 1, { 65, 69, 72 });
+    const auto firstSearched = [] (const std::vector<DrillHint>& hints)
+    {
+        for (const auto& hint : hints)
+            if (hint.named == nullptr)
+                return hint.voicing.lowestNote();
 
-    CHECK (! fromLow.empty());
-    CHECK (! fromHigh.empty());
-    CHECK (fromLow.front().lowestNote() < fromHigh.front().lowestNote());
+        return 0;
+    };
+
+    const auto fromLow = drillExamples (task, 6, { 53, 57, 60 });
+    const auto fromHigh = drillExamples (task, 6, { 65, 69, 72 });
+
+    CHECK (firstSearched (fromLow) > 0);
+    CHECK (firstSearched (fromHigh) > 0);
+    CHECK (firstSearched (fromLow) < firstSearched (fromHigh));
+}
+
+TEST ("a named voicing leads, and is not exempt from the rule")
+{
+    /*  Both halves of what the catalogue is for. A Gm11 has the rootless A
+        form written for it - 3-5-7-9, every note a tension that symbol names -
+        so the first hint is named and the player can be told whose it is.
+
+        And the other half: a Dm7 does *not* name the 9th, so the same A form
+        fails a strict Dm7 drill and is not offered for it. A catalogue that
+        led regardless would be the app handing over a voicing and then marking
+        it wrong, which is the one thing it must never do.
+    */
+    const auto gm11 = drillExamples (taskFor ("Gm11", VoicingType::rootlessLeftHand), 4);
+
+    CHECK (! gm11.empty());
+    CHECK (gm11.front().named != nullptr);
+
+    if (gm11.front().named != nullptr)
+    {
+        CHECK (! gm11.front().named->attribution.empty());
+        CHECK (readDrill (taskFor ("Gm11", VoicingType::rootlessLeftHand),
+                          gm11.front().voicing).met());
+    }
+
+    for (const auto& hint : drillExamples (taskFor ("Dm7", VoicingType::rootlessLeftHand), 6))
+        if (hint.named != nullptr)
+            CHECK (readDrill (taskFor ("Dm7", VoicingType::rootlessLeftHand),
+                              hint.voicing).met());
+
+    //  Loosened, the same form is welcome again - one direction only, as ever.
+    auto loose = taskFor ("Dm7", VoicingType::rootlessLeftHand, true);
+    auto named = 0;
+
+    for (const auto& hint : drillExamples (loose, 6))
+        named += hint.named != nullptr;
+
+    CHECK (named > 0);
 }

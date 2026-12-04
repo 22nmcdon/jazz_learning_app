@@ -1782,3 +1782,30 @@ TEST ("the chord-practice reading crosses the wire strict or loose")
     const auto suggested = analyseVoicing ("Dm7", "60", "rootless", 0);
     CHECK (contains (suggested, "\"ok\":true"));
 }
+
+TEST ("a hint with somebody behind it says whose it is")
+{
+    /*  The catalogue reaching a player. A Gm11 has the rootless A form written
+        for it, so the first hint is a named one and carries its credit - which
+        is what the app could not do before: offer something good and be unable
+        to say what it was.
+
+        The keys are **absent** rather than empty on a searched voicing, which
+        is what lets a page feature-detect the credit on the data. This call
+        gained no new name when they arrived, so the boot check cannot see the
+        change and an older engine simply sends none of them.
+    */
+    const auto named = drillHints ("Gm11", "rootless", "", 0, 16, 0, 4);
+
+    CHECK (contains (named, "\"name\":"));
+    CHECK (contains (named, "\"attribution\":"));
+    CHECK (contains (named, "Rootless A form"));
+
+    /*  And a chord with nothing written for it is answered by the search
+        alone, with no empty credit keys to draw. A half-diminished chord has
+        no entry in the catalogue yet. */
+    const auto searched = drillHints ("Cm7b5", "rootless", "", 0, 16, 0, 4);
+
+    CHECK (contains (searched, "\"ok\":true"));
+    CHECK (! contains (searched, "\"attribution\":"));
+}

@@ -4,6 +4,7 @@
 #include "jazz/core/ChordSymbol.h"
 #include "jazz/core/Voicing.h"
 #include "jazz/core/VoicingAnalyzer.h"
+#include "jazz/core/VoicingCatalogue.h"
 
 #include <string>
 #include <string_view>
@@ -182,23 +183,45 @@ DrillReading readDrill (const DrillTask& task, const Voicing& played);
 */
 bool canBePlayed (const DrillTask& task);
 
+/** One voicing to try, and who to credit for it if anybody.
+
+    `named` is null for a searched voicing, which is most of them. A hint that
+    has one is worth saying out loud - *"that is the So What chord"* - and a
+    hint that has not is not worth apologising for: the search is where the
+    coverage is, and `docs/DRILLS.md` has the measurement that says so.
+*/
+struct DrillHint
+{
+    Voicing voicing;
+    const NamedVoicing* named {};  ///< borrowed from a catalogue that outlives every caller
+};
+
 /** Voicings that meet the task, best first - what *"show me one"* answers.
 
-    The quality bars stay **up** here, which is the difference from
-    `canBePlayed`: a hint is the voicing somebody would actually play, not
+    **Named ones lead.** `VoicingCatalogue.h` holds the few voicings with
+    somebody behind them, and one that fits is a better answer than any the
+    rules can rank to the top - that is the whole argument for the catalogue
+    existing (see `docs/DRILLS.md`: pruning works and does not finish). They
+    go through the same `meets` as everything else, so a catalogued voicing
+    that does not satisfy *this* task is not offered for it.
+
+    Then the search. The quality bars stay **up** here, which is the difference
+    from `canBePlayed`: a hint is the voicing somebody would actually play, not
     merely one that passes. And it searches rather than looking up, because
     `idiomaticVoicings` has no 11th slot in any of its patterns and so cannot
     offer an Fm11 with an 11th in it - half of what it does offer fails a
     strict drill, which is why `readDrill` has to filter it.
 
     @param previousNotes  the hand the player is coming from, when there is
-                 one. Ranks by how little the hand has to move, per voice.
+                 one. Ranks the searched voicings by how little the hand has to
+                 move, per voice. A named voicing is not reordered by it: it
+                 leads because of what it is, not because of where the hand is.
 
     Empty is a real answer and the shell should say so plainly: nothing inside
     this reach, in this shape, satisfies this chord.
 */
-std::vector<Voicing> drillExamples (const DrillTask& task, int most = 6,
-                                    const std::vector<int>& previousNotes = {});
+std::vector<DrillHint> drillExamples (const DrillTask& task, int most = 6,
+                                      const std::vector<int>& previousNotes = {});
 
 /** A written-down run of tasks: what a practice session is.
 

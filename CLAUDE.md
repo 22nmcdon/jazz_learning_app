@@ -395,6 +395,18 @@ re-plan something finished or assume something unfinished is done.
   so the app cannot set a task it would refuse to pass. Two invariants carry
   it, in `DrillTests.cpp`: every example or hint offered passes the task it was
   offered for, and every task in every set is satisfiable by the hand it names.
+- **The named voicing catalogue** (`VoicingCatalogue.h`) — done, and
+  deliberately **eight entries rather than fifty**. It is the step after the
+  heuristics in the order `docs/DRILLS.md` sets out: rules prune and do not
+  finish, ranking by what players play is frequency, and frequency is data. The
+  rules: an entry carries **who to credit and where to check**, and one nobody
+  can check does not go in; a voicing is **a quality and offsets from the
+  root** with the quality *derived* from an example symbol rather than stated
+  twice; and **a named voicing leads a hint but is not exempt from `meets`** —
+  the rootless A form sounds a 9th, so it leads on a Gm11 and is not offered
+  for a strict Dm7. Three cross-checks: every example symbol parses, every
+  voicing spells the chord it was written for, and every one transposes to all
+  twelve keys in the register it was written in.
 - **A reach is a one-hand span, and the player states it.** `oneHandByDefault`
   (a 9th) is one constant behind three fields — `VoicingAnalyzer::Options`, a
   `DrillTask` and `VoicingSearch` — and it is what tells one hand from two in

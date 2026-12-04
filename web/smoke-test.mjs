@@ -4686,9 +4686,30 @@ try {
     const met = await drills.evaluate(
       () => document.querySelector("#drillVerdict").classList.contains("met"));
 
-    check(`a hint is offered (${hint})`, /^Try \S/.test(hint));
+    check(`a hint is offered (${hint})`, /\S/.test(hint) && /\d|[A-G]/.test(hint));
     check(`the hint passes the drill it was offered for (${
             (await drills.locator("#drillVerdict").textContent()).trim()})`, met);
+
+    /*  And on a chord the catalogue has an entry for, the hint says whose it
+        is. The drill sets start on a ii-V-I whose Dm7 names no 9th, so the
+        named voicings written for a minor chord are correctly not offered
+        there - the minor 11ths set is where one fits. */
+    await drills.locator("#drillButton").click();
+    await drills.selectOption("#drillSet", "rootless-11ths");
+    await drills.waitForFunction(
+      () => /^Play \S*m11 /.test(document.querySelector("#drillAsk").textContent),
+      null, { timeout: 10000 });
+
+    await drills.locator("#showVoicing").click();
+    await drills.waitForFunction(
+      () => !document.querySelector("#drillHintText").hidden
+            && /\S/.test(document.querySelector("#drillHintText").textContent),
+      null, { timeout: 15000 });
+
+    const credited = (await drills.locator("#drillHintText").textContent()).trim();
+
+    check(`a catalogued hint is credited (${credited})`,
+          /Rootless [AB] form/.test(credited) && /Evans|Barron|Levine/.test(credited));
 
     //  Next means a different chord, and the hand that answered the last one
     //  is not an answer to this one. The text is read *before* the click, or

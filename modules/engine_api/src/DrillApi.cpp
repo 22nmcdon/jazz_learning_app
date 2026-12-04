@@ -198,7 +198,27 @@ std::string drillHints (const char* symbol, const char* shapeKey, const char* pr
     return hold ("{\"ok\":true,\"asked\":" + quoted (chord->toString())
                  + ",\"shape\":" + quoted (practiseTypeKey (task.shape))
                  + ",\"reach\":" + std::to_string (task.reachSemitones)
-                 + ",\"voicings\":" + jsonArray (found, voicingJson) + "}");
+                 + ",\"voicings\":" + jsonArray (found, [] (const DrillHint& hint)
+                   {
+                       auto json = voicingJson (hint.voicing);
+
+                       /*  A hint with somebody behind it says so, and one
+                           without does not apologise: the search is where the
+                           coverage is. The keys are absent rather than empty
+                           when there is nobody, which is what lets a page
+                           feature-detect the credit on the data - the call's
+                           own name has not changed. */
+                       if (hint.named != nullptr)
+                           json.insert (json.size() - 1,
+                                        ",\"name\":" + quoted (hint.named->name)
+                                        + ",\"attribution\":" + quoted (hint.named->attribution)
+                                        + ",\"credit\":" + quoted (hint.named->source)
+                                        + ",\"solidity\":"
+                                        + quoted (core::voicingSourceName (hint.named->solidity))
+                                        + ",\"about\":" + quoted (hint.named->summary));
+
+                       return json;
+                   }) + "}");
 }
 
 } // namespace jazz::api

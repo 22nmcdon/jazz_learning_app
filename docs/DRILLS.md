@@ -139,12 +139,48 @@ would be guesses wearing a number — the same trap `docs/HANDOFF.md` records
 about the groove fractions being "starting points, not findings".
 
 So the order is: heuristics to prune, then a **named catalogue** of attributed
-voicings on the `LickCatalogue` pattern — 30–50 entries each carrying its
-`attribution` and `source`, the way the 23 licks do — and a statistical corpus
-only if that proves thin. A corpus's cost is not code but sourcing and
-provenance, and this repository has been bitten once already:
-`assets/README.md` records the `.wav` samples as "the one part of this
-repository you have no licence for".
+voicings on the `LickCatalogue` pattern, and a statistical corpus only if that
+proves thin. A corpus's cost is not code but sourcing and provenance, and this
+repository has been bitten once already: `assets/README.md` records the `.wav`
+samples as "the one part of this repository you have no licence for".
+
+### The catalogue, and why it is short
+
+`VoicingCatalogue.h` is that second step and it holds **eight** entries, not
+the thirty to fifty the plan guessed at. That is the honest state rather than a
+placeholder: the bar for an entry is a source somebody can go and check, and an
+entry nobody can check does not go in. It grows one verified entry at a time,
+the same way the list of commonly-omitted notes above starts at three.
+
+What is in it: the six **rootless A and B forms** over minor, dominant and
+major (3-5-7-9 and its rotation, catalogued in Mark Levine's *The Jazz Piano
+Book* and taught as Bill Evans' voicings) — four notes with the 5th in, which
+is what makes them different from anything `idiomaticVoicings` builds, since
+its rootless base shapes are the three-note 3-7-9 and 7-3-13. Then **the So
+What chord** (Bill Evans, answering the head on *Kind of Blue*): three perfect
+fourths with a major third on top. And **Kenny Barron's minor**: two stacked
+fifths in each hand a semitone apart, root-5-9 under b3-b7-11.
+
+Three things about how it is held:
+
+- **A voicing is a quality and offsets from the root**, plus the register —
+  the same way the personal library holds one, because offsets transpose and
+  the register is part of the shape. The quality is *derived* from an example
+  symbol (`writtenFor`) rather than stated twice, so there is one source of
+  truth and the cross-check has a real chord to test against rather than a
+  family.
+- **A named voicing leads a hint, and is not exempt from the rule.** It goes
+  through the same `meets` as a searched one, so the rootless A form — which
+  sounds a 9th — leads on a Gm11 and is not offered for a strict Dm7 drill. A
+  catalogue that led regardless would be the app handing over a voicing and
+  then marking it wrong. The test for the travel ranking failed the moment the
+  catalogue landed, which is how that got stated: a named voicing is not
+  reordered by where the hand is, because it leads for what it is.
+- **The So What chord is filed by what it spells, not by what it is played
+  over.** `E A D G B` is heard over a D minor chord on the record and spells an
+  Em11 from its own bottom note. That is exactly the F9sus4-or-Fm11 ambiguity
+  `ChordIdentifier` faces, and filing by what the notes say is this
+  catalogue's way of not guessing.
 
 **Not a neural network**, for the reason `docs/DECISIONS.md` gives about the
 reharmoniser: it replaces rules that each carry their own explanation with a

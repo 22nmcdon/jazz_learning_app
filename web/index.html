@@ -2511,7 +2511,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
           <div class="menu-group">
             <span class="menu-title">About</span>
             <div class="colophon">
-              <span>Engine: <code>modules/core_engine</code> - 665 unit tests, no JUCE.</span>
+              <span>Engine: <code>modules/core_engine</code> - 675 unit tests, no JUCE.</span>
               <span id="colophonEngine"></span>
               <span id="colophonFraming"></span>
               <span id="colophonBuild"></span>
@@ -12477,10 +12477,19 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
 
     var chosen = answer.voicings[drill.shownIndex];
 
-    el.drillHintText.textContent = "Try " + chosen.describe
+    /*  A hint with somebody behind it says whose it is, which is the whole
+        point of the catalogue - the app offering something good and being
+        unable to say what it was is what `VoicingCatalogue.h` exists to fix.
+        Feature-detected on the data rather than on a call's name, since
+        `jazzDrillHints` gained no new name when the credit arrived: an older
+        engine simply sends no `name` key. */
+    el.drillHintText.textContent =
+      (chosen.name ? chosen.name + " - " + chosen.describe : "Try " + chosen.describe)
       + (answer.voicings.length > 1
            ? " - press again for another of " + answer.voicings.length + "."
-           : ".");
+           : ".")
+      + (chosen.attribution ? "  " + chosen.attribution
+                              + (chosen.credit ? " (" + chosen.credit + ")" : "") + "." : "");
 
     stopAllNotes();
     state.heldNotes = chosen.notes.slice().sort(function (a, b) { return a - b; });
