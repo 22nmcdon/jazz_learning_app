@@ -164,7 +164,7 @@ samples as "the one part of this repository you have no licence for".
 
 ### The catalogue, and why it is short
 
-`VoicingCatalogue.h` is that second step and it holds **eight** entries, not
+`VoicingCatalogue.h` is that second step and it holds **nine** entries, not
 the thirty to fifty the plan guessed at. That is the honest state rather than a
 placeholder: the bar for an entry is a source somebody can go and check, and an
 entry nobody can check does not go in. It grows one verified entry at a time,
@@ -194,6 +194,19 @@ Three things about how it is held:
   then marking it wrong. The test for the travel ranking failed the moment the
   catalogue landed, which is how that got stated: a named voicing is not
   reordered by where the hand is, because it leads for what it is.
+- **An entry can be a loose-mode voicing, and the ninth one is.** The maj7 a
+  whole step below the root — root, 5, ♭7, 9, 11, 13, what a chart writes as
+  `B♭maj7/C` — is the voicing for a chord nobody plays the 3rd of. But a `C11`
+  symbol does not name the 13th, so a *strict* drill withholds it exactly as it
+  withholds the player's own version of the same shape. It reaches a player
+  through the looseness switch, which is the `meets` filter being right rather
+  than a gap. Matched on quality it is offered for every dominant chord until
+  the rule has its say; on a `C7` or a `C13`, which name neither tone it leans
+  on, nothing survives.
+  One consequence worth knowing: the identical notes come back as an *unnamed*
+  searched hint on a `C13sus4`, because the catalogue matches on quality and
+  that chord is suspended. The credit does not follow the sound across a
+  quality boundary.
 - **The So What chord is filed by what it spells, not by what it is played
   over.** `E A D G B` is heard over a D minor chord on the record and spells an
   Em11 from its own bottom note. That is exactly the F9sus4-or-Fm11 ambiguity
@@ -262,6 +275,7 @@ Sweeping the reach over the three sets written so far:
 | Rootless ii-V-I (12 tasks) | 0 | 0 | 0 | 4 | 12 | | 12 |
 | Minor 11ths (4) | 0 | 0 | 4 | 4 | 4 | | 4 |
 | Altered dominants, two hands (8) | 8 | 8 | 8 | 8 | 8 | | 8 |
+| Dominant 11ths (4) | 4 | 4 | 4 | 4 | 4 | | 4 |
 
 Two rows read as odd and are not. The minor 11ths survive a smaller hand than
 the ii-V-I does, because `B♭–F–C` over Gm11 fits inside a fifth while a
@@ -269,6 +283,10 @@ rootless Dm7's guide tones sit further apart. And the two-handed set survives
 everything, because with two hands each half only has to hold two notes — the
 reach is a *one-hand* span, and splitting a voicing at its widest gap is
 exactly what two hands do.
+
+The dominant 11ths join the two-handed row for the same reason: a solo voicing
+puts a pair in each hand, so each half only has to hold two or three notes.
+Measured at 12, 14, 16 and 19 as well — four of four at every one.
 
 **And the honest conclusion: on today's catalogue the filter hides nothing.**
 Every task is playable from seven semitones up, so every real hand can play

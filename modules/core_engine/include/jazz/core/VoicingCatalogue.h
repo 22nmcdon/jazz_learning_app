@@ -32,7 +32,7 @@ namespace jazz::core
     provenance, and this repository has been bitten once already - see
     `assets/README.md` on the samples. So the bar for an entry here is a
     source somebody can check, and an entry nobody can check does not go in.
-    It starts at eight and grows one verified entry at a time, the same way
+    It started at eight, and grows one verified entry at a time, the same way
     `docs/DRILLS.md`' list of commonly-omitted notes starts at three.
 
     **A voicing is held the way the personal library holds one** - a chord

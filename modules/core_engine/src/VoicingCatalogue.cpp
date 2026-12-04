@@ -151,6 +151,26 @@ const std::vector<NamedVoicing>& namedVoicings()
             VoicingSource::teachingSite,
             "Cm11", { 0, 7, 14, 15, 22, 29 }, 50, 70));
 
+        /*  **The maj7 a whole step below the root**, over the root and the 5th:
+            root, 5, b7, 9, 11, 13. The voicing for a chord nobody plays the
+            3rd of - a dominant 11th's major 3rd would sit a minor 9th under its
+            11th - and it is the same sonority a chart writes as the slash chord
+            `Bbmaj7/C`, which is where to go and check it.
+
+            Filed over `C11` and matched on quality, so it is offered for every
+            dominant chord until `meets` has its say: a plain `C7` or a `C13`
+            names neither the 11th nor the 13th, so a strict drill on those
+            rejects it and it is never put up. That filter is the catalogue's
+            own rule doing its job rather than a special case. */
+        built.push_back (entry (
+            "V09", "The maj7 a whole step below",
+            "Root and 5th underneath, the major 7th chord a tone below on top. No 3rd - "
+            "it would clash a minor 9th under the 11th.",
+            "standard practice on dominant 11th and 13sus4 chords",
+            "charts write the same sonority as the slash chord Bbmaj7/C",
+            VoicingSource::documentedDevice,
+            "C11", { 0, 7, 10, 14, 17, 21 }, 53, 85));
+
         return built;
     }();
 

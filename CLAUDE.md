@@ -2,10 +2,28 @@
 
 Guidance for Claude Code (or any Claude instance) working in this repository.
 
-**This file is the rules; `docs/` holds the arguments.** Solo practice is in
-`docs/SOLO_PRACTICE.md`, comping in `docs/COMPING.md`, the rhythm grid they
-share in `docs/RHYTHM.md`, the practice record in `docs/PROGRESS.md`, the
-typefaces in `docs/BRANDING.md`. Read the relevant one before touching
+**This file is the rules, `docs/` holds the arguments, and `docs/research/`
+holds the evidence.** Solo practice is in `docs/SOLO_PRACTICE.md`, comping in
+`docs/COMPING.md`, the drills in `docs/DRILLS.md`, the rhythm grid they share in
+`docs/RHYTHM.md`, the practice record in `docs/PROGRESS.md`, the typefaces in
+`docs/BRANDING.md`.
+
+**The third shelf is new and has its own bar.** `docs/research/` keeps the
+research this project is handed, whole and with its own caveats intact — one
+file per topic, each cited from the feature doc that acts on it. Keeping it
+apart from the arguments is the point, because research is **evidence, not
+authority**:
+
+> A rule enters the engine when it is **structurally derivable** or **confirmed
+> by a counterexample somebody played**.
+
+The omission research (`docs/research/OMISSION.md`) is the worked example: it
+confirmed most of the drill's rule, changed one verdict, and had five of its
+recommendations declined — one of which would have rejected a voicing the
+project owner plays. Its own preface lists which claims became code and which
+did not.
+
+Read the relevant doc before touching
 `LineAnalyzer`, `Comping.h`/`compPlan()`, `Rhythm.h` or `PracticeLog.h`. For
 **what the app does and how each feature behaves**, see `README.md`. For what
 is **left** to do, see `docs/HANDOFF.md`; for why a rule below is the rule,
@@ -396,7 +414,7 @@ re-plan something finished or assume something unfinished is done.
   it, in `DrillTests.cpp`: every example or hint offered passes the task it was
   offered for, and every task in every set is satisfiable by the hand it names.
 - **The named voicing catalogue** (`VoicingCatalogue.h`) — done, and
-  deliberately **eight entries rather than fifty**. It is the step after the
+  deliberately **nine entries rather than fifty**. It is the step after the
   heuristics in the order `docs/DRILLS.md` sets out: rules prune and do not
   finish, ranking by what players play is frequency, and frequency is data. The
   rules: an entry carries **who to credit and where to check**, and one nobody

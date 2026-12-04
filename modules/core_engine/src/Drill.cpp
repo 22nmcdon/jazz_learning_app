@@ -67,8 +67,36 @@ namespace
             Note what this never does: a Gm7 on a Gm11 drill still fails in
             either setting, because dropping every tension the symbol names is
             the symbol's content going missing rather than a convention. */
+        /*  And a third case, which is research rather than reasoning.
+
+            **A half-diminished chord is the one quality outside sus chords and
+            the dominant 11th for which a documented practice puts the 11th
+            where the 3rd would be.** `Dm7b5` as `D G Ab C` - root, 11, b5, b7 -
+            is Earl MacDonald's "Bill Evans style" left-hand voicing, and Julian
+            Bradley teaches the same shape as his favourite one-handed
+            half-diminished voicing, describing it as moving the b3 up a whole
+            step to the 4th. The symbol names no 11th, so this is not the clause
+            above: the 11th arrives as an extra note and the b3 goes.
+
+            **Loose only, and that is the research's own verdict rather than a
+            compromise.** Berklee's basic chord sound for a m7b5 is b3 + b5 +
+            b7, so a strict reading demands all three; what the documented
+            voicing earns is "a real variant when the root is sounding", which
+            is precisely what the looseness switch means here. See
+            `docs/research/OMISSION.md`, which grades the evidence.
+
+            Note that "the root is sounding" is answered by the **shape** and
+            not by this clause. A rootless task does not require the root
+            because the bass has it, which is the assumption `expectsRoot`
+            encodes everywhere else; a shell or root-position task requires it
+            in the hand. Either way the voicing without a root behind it is
+            rejected for want of one, which is the same answer the research
+            gives: with no D sounding, `G Ab C` spells Abmaj7 and not Dm7b5.  */
+        const auto documentedForQuality = task.chord.namesANaturalEleventh()
+                                       || task.chord.quality() == ChordQuality::halfDiminished;
+
         const auto standsIn = task.chord.eleventhStandsInForTheThird()
-                           || (task.allowExtraExtensions && task.chord.namesANaturalEleventh());
+                           || (task.allowExtraExtensions && documentedForQuality);
 
         const auto thirdMayGo = standsIn && eleventhSounded (task.chord, played);
 
@@ -464,7 +492,8 @@ namespace
         return roots;
     }
 
-    DrillTask taskOf (const std::string& symbol, VoicingType shape, int semitones = 0)
+    DrillTask taskOf (const std::string& symbol, VoicingType shape, int semitones = 0,
+                      int anchorNote = 0)
     {
         DrillTask task;
         const auto chord = ChordSymbol::parse (symbol);
@@ -477,6 +506,11 @@ namespace
             task.chord = semitones == 0 ? *chord : chord->transposed (semitones);
 
         task.shape = shape;
+
+        //  A shape sits where it belongs unless a set says otherwise: a solo
+        //  voicing starts an octave and a half below a rootless one.
+        task.anchorNote = anchorNote > 0 ? anchorNote : naturalAnchorFor (shape);
+
         return task;
     }
 }
@@ -541,6 +575,30 @@ const std::vector<DrillSet>& drillSets()
                 for (auto i = 0; i < 2; ++i)
                     set.tasks.push_back (taskOf (symbol, VoicingType::twoHandedRootless,
                                                  inFourths()[static_cast<std::size_t> (i)]));
+
+            built.push_back (set);
+        }
+
+        {
+            /*  **The chord whose 3rd nobody plays.** A dominant 11th's major
+                3rd sits a minor 9th under its natural 11th, so the voicing a
+                player reaches for is the major 7th a whole step below the root
+                over the root and the 5th - `Db maj7` on `Eb` and `Bb` for an
+                `Eb11`, which against Eb is root, 5, b7, 9, 11, 13.
+
+                A **solo** shape, which is what that voicing classifies as:
+                the root underneath, a pair in the left hand, a leap, the colour
+                above. The set is last in the catalogue so that the rootless
+                ii-V-I stays the one a page opens on.  */
+            DrillSet set;
+            set.key = "dominant-elevenths";
+            set.name = "Dominant 11ths";
+            set.summary = "The chord nobody plays the 3rd of - a minor 9th under the 11th. "
+                          "Two hands, the root underneath.";
+
+            for (auto i = 0; i < 4; ++i)
+                set.tasks.push_back (taskOf ("C11", VoicingType::solo,
+                                             inFourths()[static_cast<std::size_t> (i)], 48));
 
             built.push_back (set);
         }

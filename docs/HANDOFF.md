@@ -221,6 +221,34 @@ Small, verified, and none of them urgent.
   table the two `VoicingAnalyzerTests` invariants police, so it is a deliberate
   piece of work rather than a line.
 
+- **`classify`'s solo boundary stops being a proxy for "two hands" at a large
+  reach.** It is `reach + 5`, so a six-note voicing spanning 21 semitones reads
+  as `solo` at a declared ninth and as `rootPosition` at a declared tenth — even
+  though nobody plays six notes across 21 semitones with one hand. The case that
+  shows it is the dominant-11 voicing `E♭ B♭ D♭ F A♭ C`, which is why
+  `DrillTests.cpp` pins the reach in that row rather than inheriting the
+  default. The gate wants a second condition about note count, not a bigger
+  number.
+
+- **Two notation questions the omission research raised and nobody acted on.**
+  Both are in `docs/research/OMISSION.md` with their evidence:
+  **♭13 versus ♯5** — the first implies a natural 5th exists and the second says
+  there is none, which is a real distinction the parser does not draw. Both
+  reports say the two produce identical voicings in practice, which is why it
+  waits.
+  **The bass is not reliably the root** (Levine, via the second report: *"Don't
+  think for a moment that a bass player's note determines whether the chord is
+  intended to be D-7 or Bb"*). This is the same gap as `ChordIdentifier` having
+  no context, one level up: the engine takes a slash bass as given.
+
+- **A computed ambiguity rule, which is the honest general form of the m6 case.**
+  "Require any tone whose removal lets another chord name score better", using
+  `ChordIdentifier`. It would subsume the hand-written exceptions — `Cm6`
+  versus `Am7♭5`, `C6` versus `Am7`, `Dm11` without its 3rd versus `D7sus` — and
+  the second omission report enumerates exactly those collisions. Not reached
+  for because nothing has asked for it and a scoring loop inside the spelling
+  check is easy to make unstable.
+
 - **Chord practice's reading does not know your reach.** The hand you set under
   *Drills* reaches `VoicingAnalyzer::classify` through a `DrillTask`, so a
   drill's "that is two hands" is about your hands — but `analyseVoicing` on the

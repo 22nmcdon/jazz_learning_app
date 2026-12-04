@@ -988,6 +988,44 @@ namespace
     }
 
     /** Accepted or not - the facts first, then whichever opinions are on. */
+    /*  **The 3rd and the 11th of a dominant 11th, close enough to clash.**
+
+        A fact rather than one of the opinions below, and the reason is the
+        promise the whole hint path rests on: the app must never offer a voicing
+        and then remark on it. `VoicingAnalyzer` now says that these two a
+        semitone or a minor 9th apart clash, so a search that suggested one
+        would be contradicting the reader in the same breath - the same failure
+        `readDrill` filters `idiomaticVoicings` to avoid.
+
+        The player may still *play* it, and the reader still accepts it: "it is
+        not technically wrong and there are some cases where it can work well."
+        What this says is only that the app will not propose it. The threshold
+        is the finding's own, so the two cannot disagree about which voicings
+        they are talking about.
+    */
+    bool clashingThirdAndEleventh (const ChordSymbol& chord, const Voicing& voicing)
+    {
+        if (! chord.eleventhStandsInForTheThird())
+            return false;
+
+        const auto thirdClass = toPitchClass (chord.root() + chord.thirdSemitones());
+        const auto eleventhClass = toPitchClass (chord.root() + 5);
+
+        for (auto low : voicing.midiNotes)
+            for (auto high : voicing.midiNotes)
+            {
+                if (toPitchClass (low) != thirdClass || toPitchClass (high) != eleventhClass)
+                    continue;
+
+                const auto apart = high - low;
+
+                if (apart == 1 || apart == semitonesPerOctave + 1)
+                    return true;
+            }
+
+        return false;
+    }
+
     bool searchAccepts (const ChordSymbol& chord, const Voicing& voicing,
                         const VoicingSearch& search)
     {
@@ -995,6 +1033,7 @@ namespace
         if (! guideTonesPresent (chord, voicing))     return false;
         if (! fitsTheHands (voicing, search))         return false;
         if (muddyAtTheBottom (voicing))               return false;
+        if (clashingThirdAndEleventh (chord, voicing)) return false;
 
         if (search.avoidDoublings && ! voicing.doubledNotes().empty())
             return false;

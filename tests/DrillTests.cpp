@@ -595,24 +595,125 @@ TEST ("the counterexamples: a half-diminished chord still wants its 3rd")
         essentials with the root left to the bass, and it is met.
 
         The other is `G Ab C` - 11, b5, b7, with **no b3** - which they called
-        "pretty unconventional" but use. It is **rejected in both settings**,
-        because `Dm7b5` names no 11th for the 3rd to hand its job to, so the
-        clause above does not reach it and the b3 stays a required guide tone.
+        "pretty unconventional" but use.
 
-        **That verdict is recorded rather than settled.** Whether a sounding
-        11th should excuse a missing 3rd on qualities other than a dominant 11
-        is an open research question - see `docs/research/OMISSION.md` - and the
-        player does not know the answer either. The row is here so that nobody
-        loosens the rule by accident while the question is open: if the research
-        says otherwise, this test is the thing that should fail first.  */
+        **This row was written rejected in both settings and then changed, which
+        is the only time that has happened here.** It said so at the time: "the
+        row is here so that nobody loosens the rule by accident while the
+        question is open - if the research says otherwise, this test is the
+        thing that should fail first." The research said otherwise, and it did.
+
+        A half-diminished chord turns out to be the **one quality outside sus
+        chords and the dominant 11th** for which a documented practice puts the
+        11th where the 3rd would be: MacDonald's "Bill Evans style" left hand,
+        and Bradley teaching the same shape as moving the b3 up a whole step to
+        the 4th. So it is met with extensions allowed - and still rejected in
+        strict, because Berklee's basic chord sound for a m7b5 is b3 + b5 + b7
+        and the strict reading is what the symbol says.
+        See `docs/research/OMISSION.md`.  */
     CHECK (read ("Dm7b5", VoicingType::rootlessLeftHand, { 68, 72, 77 }).met());
 
-    for (auto loose : { false, true })
-    {
-        const auto reading = read ("Dm7b5", VoicingType::rootlessLeftHand,
-                                   { 67, 68, 72 }, loose);
+    const auto strict = read ("Dm7b5", VoicingType::rootlessLeftHand, { 67, 68, 72 });
 
-        CHECK (! reading.met());
-        CHECK (mentions (reading, "b3"));
+    CHECK (! strict.met());
+    CHECK (mentions (strict, "b3"));
+
+    CHECK (read ("Dm7b5", VoicingType::rootlessLeftHand, { 67, 68, 72 }, true).met());
+
+    /*  And the root has to be sounding, which the **shape** answers rather than
+        this rule: a rootless task does not ask for the root because the bass
+        has it. Asked for as a shape that puts the root underneath, the same
+        three notes are rejected for want of one - which is the research's own
+        answer too. With no D sounding, `G Ab C` spells Abmaj7, not Dm7b5.  */
+    CHECK (! read ("Dm7b5", VoicingType::rootPosition, { 67, 68, 72 }, true).met());
+}
+
+//==============================================================================
+TEST ("the dominant-11 voicing is credited where it fits and withheld where it does not")
+{
+    /*  The ninth catalogue entry is the maj7 a whole step below the root over
+        the root and 5th - root, 5, b7, 9, 11, 13 - which is the voicing for a
+        chord nobody plays the 3rd of, and what a chart writes as `Bbmaj7/C`.
+
+        It reaches a player through the **looseness switch**, and that is the
+        catalogue's `meets` filter being right rather than a gap: the 13 is not
+        a tone a `C11` symbol names, so a strict drill on that chord withholds
+        it exactly as it withholds the player's own voicing. Matched on quality
+        it is offered for every dominant chord until the rule has its say, and
+        on a `C7` or a `C13` - which name neither the 11th nor the 13th -
+        nothing survives.
+    */
+    const auto leads = [] (const char* symbol, bool loose)
+    {
+        DrillTask task;
+        task.chord = chordFrom (symbol);
+        task.shape = VoicingType::solo;
+        task.anchorNote = 48;
+        task.allowExtraExtensions = loose;
+
+        for (const auto& hint : drillExamples (task, 4))
+            if (hint.named != nullptr)
+                return hint.named->key;
+
+        return std::string {};
+    };
+
+    CHECK_EQ (leads ("C11", true), std::string ("V09"));
+    CHECK (leads ("C11", false).empty());
+
+    //  And never on a chord that names neither of the two tones it leans on.
+    CHECK (leads ("C7", true).empty());
+    CHECK (leads ("C13", true).empty());
+}
+
+TEST ("the dominant-11 set is playable, and its hints have no 3rd in them")
+{
+    /*  What the set exists to exercise. Every hint the search offers for it is a
+        voicing of the chord **without** its major 3rd - which is only possible
+        because `guideTonesPresent` was taught the same rule the reader was.
+        Before that, every searched hint carried both the 3rd and the 11th and
+        the app would have offered a voicing and said in the same breath that it
+        clashes.
+    */
+    const auto& set = drillSetFor ("dominant-elevenths");
+
+    CHECK_EQ (set.key, std::string ("dominant-elevenths"));
+    CHECK (! set.tasks.empty());
+
+    for (const auto& task : set.tasks)
+    {
+        CHECK (canBePlayed (task));
+
+        const auto third = toPitchClass (task.chord.root() + 4);
+        const auto eleventh = toPitchClass (task.chord.root() + 5);
+
+        auto withoutTheThird = 0;
+
+        for (const auto& hint : drillExamples (task, 4))
+        {
+            //  Whatever is offered has to pass the task it was offered for -
+            //  the standing promise, asked again of a new set.
+            CHECK (readDrill (task, hint.voicing).met());
+
+            if (hint.voicing.containsPitchClass (eleventh)
+                && ! hint.voicing.containsPitchClass (third))
+                ++withoutTheThird;
+
+            /*  **And none of them puts the two close together.** Not "none has
+                a 3rd": a voicing of root, 5, 3, b7, 9 spells a `C11` perfectly
+                well and simply does not use the 11th, which is a thin exercise
+                rather than a wrong answer. What must never be offered is the
+                pair a semitone or a minor 9th apart, because the reader would
+                remark on it in the same breath - so the search refuses it as a
+                fact, at the finding's own threshold. */
+            for (auto low : hint.voicing.midiNotes)
+                for (auto high : hint.voicing.midiNotes)
+                    if (toPitchClass (low) == third && toPitchClass (high) == eleventh)
+                        CHECK (high - low != 1 && high - low != 13);
+        }
+
+        //  The thing that was impossible before the search was taught the rule:
+        //  every one of its hints used to carry both notes.
+        CHECK (withoutTheThird > 0);
     }
 }
