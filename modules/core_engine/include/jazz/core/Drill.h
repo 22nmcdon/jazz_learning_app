@@ -182,6 +182,24 @@ DrillReading readDrill (const DrillTask& task, const Voicing& played);
 */
 bool canBePlayed (const DrillTask& task);
 
+/** Voicings that meet the task, best first - what *"show me one"* answers.
+
+    The quality bars stay **up** here, which is the difference from
+    `canBePlayed`: a hint is the voicing somebody would actually play, not
+    merely one that passes. And it searches rather than looking up, because
+    `idiomaticVoicings` has no 11th slot in any of its patterns and so cannot
+    offer an Fm11 with an 11th in it - half of what it does offer fails a
+    strict drill, which is why `readDrill` has to filter it.
+
+    @param previousNotes  the hand the player is coming from, when there is
+                 one. Ranks by how little the hand has to move, per voice.
+
+    Empty is a real answer and the shell should say so plainly: nothing inside
+    this reach, in this shape, satisfies this chord.
+*/
+std::vector<Voicing> drillExamples (const DrillTask& task, int most = 6,
+                                    const std::vector<int>& previousNotes = {});
+
 /** A written-down run of tasks: what a practice session is.
 
     Content rather than theory, which is why there are few of these and each

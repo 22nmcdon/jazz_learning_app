@@ -1,0 +1,204 @@
+// Practising a chord away from a chart, as JSON.
+//
+// One of the five files behind `jazz/api/EngineApi.h`, and the newest question
+// the wire answers: not "how did that voicing read on this chart" but "play an
+// Fm11 as a rootless left hand" - then whether you did.
+//
+// This holds no theory. It asks `jazz::core::readDrill` and writes down what it
+// said. The one thing it decides is what a shape is called on the wire, and
+// even that lives in `Wire.h`, because chord practice names them too.
+
+#include "jazz/api/EngineApi.h"
+
+#include "Wire.h"
+
+#include "jazz/core/Drill.h"
+
+#include <string>
+#include <vector>
+
+using namespace jazz::core;
+namespace core = jazz::core;
+using namespace jazz::api::wire;
+
+namespace jazz::api
+{
+
+namespace
+{
+
+/** A voicing as the page already reads one, from `analyseVoicing`'s examples. */
+std::string voicingJson (const Voicing& voicing)
+{
+    return "{\"notes\":"
+         + jsonArray (voicing.midiNotes, [] (int note) { return std::to_string (note); })
+         + ",\"describe\":" + quoted (voicing.describe()) + "}";
+}
+
+/** A reach off the wire, made usable.
+
+    Zero or less means "the hand the engine assumes", which is what a shell
+    with no setting for it sends and what an older one effectively sent.
+
+    Anything else is **clamped rather than refused**, which is the opposite of
+    what `numberIn` does to a tick and right for the opposite reason: a tick of
+    900 is a message that did not mean what it says, while a reach is a
+    preference with no wrong answer, and a player who typed two semitones has
+    mistyped rather than broken anything.
+
+    The floor is deliberately **below any real hand** - a fourth - rather than
+    at the smallest plausible one. Clamping *upwards* is the dangerous
+    direction: it would hand somebody tasks their hand cannot do, which is the
+    exact failure `canBePlayed` exists to prevent. A floor of 5 keeps the
+    honest "this set is out of reach for you" answer reachable; an earlier
+    floor of 7 had quietly made it impossible to get, because 7 is also where
+    the rootless ii-V-I becomes playable.
+*/
+int reachFrom (int reachSemitones)
+{
+    if (reachSemitones <= 0)
+        return core::oneHandByDefault;
+
+    return std::max (5, std::min (24, reachSemitones));
+}
+
+/** Everything a task needs, as the page sends it back. */
+DrillTask taskFrom (const ChordSymbol& chord, VoicingType shape,
+                    int allowExtraExtensions, int reachSemitones, int anchorNote)
+{
+    DrillTask task;
+
+    task.chord = chord;
+    task.shape = shape;
+    task.allowExtraExtensions = allowExtraExtensions != 0;
+    task.reachSemitones = reachFrom (reachSemitones);
+
+    if (anchorNote > 0)
+        task.anchorNote = anchorNote;
+
+    return task;
+}
+
+}
+
+std::string drillSets (int reachSemitones)
+{
+    /*  Every set, with the tasks a hand of this size can play. A task left out
+        is one no voicing within the reach satisfies, and leaving it out here is
+        the whole point: an exercise that cannot be done teaches a player that
+        they cannot play. The reply says how many were dropped rather than
+        hiding the arithmetic, so a shell can say "two of these need a bigger
+        hand than you told us about" instead of silently showing a shorter set.
+
+        A set whose every task was dropped still comes back, empty. A shell
+        showing a menu wants to know the set exists and is out of reach; one
+        that only ever saw the sets it can do would offer no explanation. */
+    const auto reach = reachFrom (reachSemitones);
+
+    return hold ("{\"ok\":true,\"reach\":" + std::to_string (reach)
+                 + ",\"sets\":" + jsonArray (core::drillSets(), [reach] (const DrillSet& set)
+                   {
+                       const auto playable = core::tasksWithin (set, reach);
+
+                       return "{\"key\":" + quoted (set.key)
+                            + ",\"name\":" + quoted (set.name)
+                            + ",\"summary\":" + quoted (set.summary)
+                            + ",\"outOfReach\":" + std::to_string (set.tasks.size() - playable.size())
+                            + ",\"tasks\":" + jsonArray (playable, [] (const DrillTask& task)
+                              {
+                                  return "{\"chord\":" + quoted (task.chord.toString())
+                                       + ",\"shape\":" + quoted (practiseTypeKey (task.shape))
+                                       + ",\"shapeName\":" + quoted (voicingTypeName (task.shape))
+                                       + ",\"anchor\":" + std::to_string (task.anchorNote) + "}";
+                              })
+                            + "}";
+                   })
+                 + "}");
+}
+
+std::string drillAttempt (const char* symbol, const char* shapeKey, const char* midiNotesCsv,
+                          int allowExtraExtensions, int reachSemitones, int anchorNote)
+{
+    const auto chord = ChordSymbol::parse (symbol != nullptr ? symbol : "");
+
+    if (! chord.has_value())
+        return hold (jsonError (std::string ("Not a chord symbol: ")
+                                + (symbol != nullptr ? symbol : "")));
+
+    const auto shape = practiseTypeFor (shapeKey);
+
+    /*  No shape, no drill - the one input here that is refused rather than
+        defaulted. "Play a Gm11" has no honest answer on its own, which is why
+        `DrillTask::shape` is not optional; picking one on the page's behalf
+        would be the app inventing the exercise it then marks. */
+    if (! shape.has_value())
+        return hold (jsonError (std::string ("Not a voicing shape: ")
+                                + (shapeKey != nullptr ? shapeKey : "")));
+
+    const auto task = taskFrom (*chord, *shape, allowExtraExtensions, reachSemitones, anchorNote);
+    const auto played = Voicing::fromNotes (parseNoteList (midiNotesCsv != nullptr ? midiNotesCsv : ""));
+    const auto reading = core::readDrill (task, played);
+
+    const auto labels = [] (const std::vector<std::string>& of)
+    {
+        return jsonArray (of, [] (const std::string& label) { return quoted (label); });
+    };
+
+    /*  `met` is on the wire although it is `spellsTheChord && isTheShape`,
+        because the page asks that question on every attempt and a shell
+        recomputing a verdict is a shell with an opinion about it. The two
+        halves cross as well, since they fail for different reasons and a
+        player needs to know which. */
+    return hold ("{\"ok\":true,\"met\":" + std::string (reading.met() ? "true" : "false")
+                 + ",\"spellsTheChord\":" + (reading.spellsTheChord ? "true" : "false")
+                 + ",\"isTheShape\":" + (reading.isTheShape ? "true" : "false")
+                 + ",\"asked\":" + quoted (chord->toString())
+                 + ",\"shape\":" + quoted (practiseTypeKey (task.shape))
+                 + ",\"shapeName\":" + quoted (voicingTypeName (task.shape))
+                 + ",\"reach\":" + std::to_string (task.reachSemitones)
+                 + ",\"played\":" + quoted (reading.played)
+                 + ",\"notes\":" + quoted (played.describe())
+                 + ",\"summary\":" + quoted (reading.summary)
+                 + ",\"score\":" + std::to_string (reading.score)
+                 + ",\"said\":" + labels (reading.said)
+                 + ",\"missing\":" + labels (reading.missing)
+                 + ",\"extra\":" + labels (reading.extra)
+                 + ",\"outside\":" + jsonArray (reading.outside, [] (int note)
+                                                { return std::to_string (note); })
+                 + ",\"examples\":" + jsonArray (reading.examples, voicingJson)
+                 + "}");
+}
+
+std::string drillHints (const char* symbol, const char* shapeKey, const char* previousNotesCsv,
+                        int allowExtraExtensions, int reachSemitones, int anchorNote, int most)
+{
+    const auto chord = ChordSymbol::parse (symbol != nullptr ? symbol : "");
+
+    if (! chord.has_value())
+        return hold (jsonError (std::string ("Not a chord symbol: ")
+                                + (symbol != nullptr ? symbol : "")));
+
+    const auto shape = practiseTypeFor (shapeKey);
+
+    if (! shape.has_value())
+        return hold (jsonError (std::string ("Not a voicing shape: ")
+                                + (shapeKey != nullptr ? shapeKey : "")));
+
+    const auto task = taskFrom (*chord, *shape, allowExtraExtensions, reachSemitones, anchorNote);
+    const auto wanted = most > 0 ? std::min (most, 24) : 6;
+    const auto previous = parseNoteList (previousNotesCsv != nullptr ? previousNotesCsv : "");
+
+    const auto found = core::drillExamples (task, wanted, previous);
+
+    /*  An empty list is a real answer and the page should say it plainly:
+        nothing inside this reach, in this shape, satisfies this chord. It is
+        also the answer `canBePlayed` would have given before the task was
+        offered, so a shell seeing it on a task the menu handed over has found
+        a disagreement worth reporting rather than an empty hint. */
+    return hold ("{\"ok\":true,\"asked\":" + quoted (chord->toString())
+                 + ",\"shape\":" + quoted (practiseTypeKey (task.shape))
+                 + ",\"reach\":" + std::to_string (task.reachSemitones)
+                 + ",\"voicings\":" + jsonArray (found, voicingJson) + "}");
+}
+
+} // namespace jazz::api

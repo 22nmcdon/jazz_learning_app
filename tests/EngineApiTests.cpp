@@ -205,7 +205,7 @@ TEST ("every plan is offered, each saying how many bars it moves")
 TEST ("a voicing is analysed against the chord the bar asks for")
 {
     // D F A C against Dm7: the chord, in root position.
-    const auto json = analyseVoicing ("Dm7", "50,53,57,60", "");
+    const auto json = analyseVoicing ("Dm7", "50,53,57,60", "", 1);
 
     CHECK (contains (json, "\"ok\":true"));
     CHECK (contains (json, "\"score\":"));
@@ -1515,8 +1515,9 @@ TEST ("every answer the wire gives is JSON, on the happy path and the sad one")
     good ("identifyChord/empty", identifyChord (""));
 
     //  Voicings.
-    good ("analyseVoicing", analyseVoicing ("Dm7", notes, ""));
-    good ("analyseVoicing/bad", analyseVoicing ("not a chord", notes, ""));
+    good ("analyseVoicing", analyseVoicing ("Dm7", notes, "", 1));
+    good ("analyseVoicing/strict", analyseVoicing ("Dm7", "50,53,60,64", "", 0));
+    good ("analyseVoicing/bad", analyseVoicing ("not a chord", notes, "", 0));
     good ("voicingShape", voicingShape ("Dm7", notes));
     good ("voicingFromShape", voicingFromShape ("Dm7", "0,3,7", 60));
     good ("idiomaticVoicings", idiomaticVoicings ("Dm7", 60, "", 0));
@@ -1543,6 +1544,16 @@ TEST ("every answer the wire gives is JSON, on the happy path and the sad one")
     good ("practiceReading/bad", practiceReading ("this is not a history", 100));
     good ("tuneProgress", tuneProgress (tune, "", 100));
     good ("tuneProgress/bad", tuneProgress (tune, "nor is this", 100));
+
+    //  Drills, including both ways a task can be unaskable.
+    good ("drillSets", drillSets (16));
+    good ("drillSets/no reach given", drillSets (0));
+    good ("drillAttempt", drillAttempt ("Gm11", "rootless", "58,65,69", 0, 16, 53));
+    good ("drillAttempt/bad chord", drillAttempt ("not a chord", "rootless", notes, 0, 0, 0));
+    good ("drillAttempt/bad shape", drillAttempt ("Gm11", "no such shape", notes, 0, 0, 0));
+    good ("drillAttempt/nothing played", drillAttempt ("Gm11", "rootless", "", 0, 0, 0));
+    good ("drillHints", drillHints ("Fm11", "rootless", notes, 0, 16, 0, 4));
+    good ("drillHints/bad chord", drillHints ("not a chord", "rootless", "", 0, 0, 0, 0));
 }
 
 TEST ("a bar's chords cross the wire as flat text, and a bare symbol still works")
@@ -1596,4 +1607,178 @@ TEST ("a garbled bar is refused rather than read as one chord")
     CHECK (contains (soloSetBar (0, "", "", ""), "\"ok\":false"));
 
     soloEndTake();
+}
+
+//==============================================================================
+TEST ("a drill set comes back with the shape key its attempt takes back")
+{
+    const auto json = drillSets (16);
+
+    CHECK (contains (json, "\"ok\":true"));
+    CHECK (contains (json, "\"reach\":16"));
+    CHECK (contains (json, "\"key\":\"rootless-11ths\""));
+    CHECK (contains (json, "\"chord\":\"Gm11\""));
+
+    /*  The round trip that keeps a page from holding its own table of shape
+        names: the key a set sends is the key an attempt is made with, and a
+        page that had to translate between them would be a second copy of the
+        engine's vocabulary. */
+    CHECK (contains (json, "\"shape\":\"rootless\""));
+    CHECK (contains (json, "\"shapeName\":\"rootless left-hand voicing\""));
+
+    //  And the human-readable half, so a menu needs nothing else.
+    CHECK (contains (json, "\"name\":\"Minor 11ths\""));
+    CHECK (contains (json, "\"outOfReach\":0"));
+}
+
+TEST ("a smaller hand is given fewer tasks, and told so")
+{
+    /*  The reach arriving over the wire rather than being assumed, and the
+        arithmetic said out loud: a set that comes back short says how many of
+        its tasks need a bigger hand, so a page can explain itself instead of
+        quietly showing less. Measured in `DrillTests.cpp` - the rootless
+        ii-V-I needs seven semitones and has twelve tasks. */
+    const auto tight = drillSets (7);
+    const auto tighter = drillSets (5);
+
+    CHECK (contains (tight, "\"outOfReach\":0"));
+    CHECK (contains (tighter, "\"outOfReach\":12"));
+
+    //  The set is still there, empty, because a menu wants to say why.
+    CHECK (contains (tighter, "\"key\":\"rootless-ii-v-i\""));
+    CHECK (contains (tighter, "\"tasks\":[]"));
+
+    //  A reach nobody typed means the hand the engine assumes.
+    CHECK (contains (drillSets (0), "\"reach\":14"));
+
+    /*  And a reach nobody could have is clamped rather than refused: a
+        preference with no wrong answer, unlike a tick off the wire. The floor
+        is below any real hand on purpose, so that the answer above - a set
+        that is out of reach - stays reachable. */
+    CHECK (contains (drillSets (1), "\"reach\":5"));
+    CHECK (contains (drillSets (99), "\"reach\":24"));
+}
+
+TEST ("an attempt says what was played before it says what was wanted")
+{
+    /*  Bb3 F4 A4 over Gm11 is 3-7-9: the chord, in the shape asked for. The
+        reply carries the player's own answer first, which is what somebody
+        looking over their shoulder would say. */
+    const auto met = drillAttempt ("Gm11", "rootless", "58,65,69", 0, 16, 53);
+
+    CHECK (contains (met, "\"met\":true"));
+    CHECK (contains (met, "\"spellsTheChord\":true"));
+    CHECK (contains (met, "\"isTheShape\":true"));
+    CHECK (contains (met, "\"asked\":\"Gm11\""));
+
+    /*  A Gm7 on a Gm11 drill sounds none of the tensions the symbol names, so
+        it fails and is told which note would settle it. Strict is the point. */
+    const auto thin = drillAttempt ("Gm11", "rootless", "58,65", 0, 16, 53);
+
+    CHECK (contains (thin, "\"met\":false"));
+    CHECK (contains (thin, "\"missing\":["));
+
+    //  No shape, no drill - the one input here that is refused rather than
+    //  defaulted, because "play a Gm11" has no honest answer on its own.
+    CHECK (contains (drillAttempt ("Gm11", "any", "58,65,69", 0, 0, 0), "\"ok\":false"));
+    CHECK (contains (drillAttempt ("Gm11", "", "58,65,69", 0, 0, 0), "\"ok\":false"));
+
+    //  Nothing played is the question rather than a failure.
+    const auto nothing = drillAttempt ("Gm11", "rootless", "", 0, 0, 0);
+
+    CHECK (contains (nothing, "\"ok\":true"));
+    CHECK (contains (nothing, "\"met\":false"));
+    CHECK (contains (nothing, "Play Gm11"));
+}
+
+TEST ("the looseness setting crosses the wire in one direction only")
+{
+    //  A 13th over a Gm7 is not in the symbol, so a strict drill sees it.
+    const auto strict = drillAttempt ("Gm7", "rootless", "58,65,69,74", 0, 16, 53);
+    const auto loose = drillAttempt ("Gm7", "rootless", "58,65,69,74", 1, 16, 53);
+
+    CHECK (contains (strict, "\"extra\":["));
+    CHECK (contains (strict, "\"spellsTheChord\":false"));
+    CHECK (contains (loose, "\"spellsTheChord\":true"));
+
+    //  And it never lets a chord with less in it pass, in either setting.
+    CHECK (contains (drillAttempt ("Gm11", "rootless", "58,65", 1, 16, 53), "\"met\":false"));
+}
+
+TEST ("a hint is a voicing that would pass the drill it was asked for")
+{
+    const auto json = drillHints ("Fm11", "rootless", "", 0, 16, 0, 4);
+
+    CHECK (contains (json, "\"ok\":true"));
+    CHECK (contains (json, "\"asked\":\"Fm11\""));
+    CHECK (contains (json, "\"notes\":["));
+    CHECK (contains (json, "\"describe\":"));
+
+    /*  Not the whitelist's answer. No slot pattern in `idiomaticVoicings` has
+        a place for an 11th, so its Fm11s have none in them; the search's do.
+        Ab is the 3rd, Eb the 7th, Bb the 11th - checked by describing, which
+        is how the page shows them. */
+    CHECK (contains (json, "Bb"));
+
+    /*  An empty answer is honest rather than an error, and it is reachable for
+        a reason about shape rather than about reach: a shell is the root, the
+        3rd and the 7th and has nowhere to put the tension a Gm11 names, so no
+        voicing of that chord is ever that shape. `canBePlayed` says the same,
+        which is why the menu would never offer this task in the first place. */
+    const auto none = drillHints ("Gm11", "shell", "", 0, 16, 0, 4);
+
+    CHECK (contains (none, "\"ok\":true"));
+    CHECK (contains (none, "\"voicings\":[]"));
+}
+
+TEST ("every shape key a set sends is one an attempt takes back")
+{
+    /*  The round trip `Wire.h` promises, pinned through the public wire rather
+        than by reaching into it: a page holds no table of shape names, so
+        every key `drillSets()` writes has to be one `drillAttempt` reads. A
+        shape spelled one way on the way out and another on the way back would
+        fail as "Not a voicing shape" on a task the menu itself offered.
+    */
+    const auto sets = drillSets (16);
+    const std::string marker = "\"shape\":\"";
+
+    auto checked = 0;
+
+    for (auto at = sets.find (marker); at != std::string::npos; at = sets.find (marker, at + 1))
+    {
+        const auto from = at + marker.size();
+        const auto key = sets.substr (from, sets.find ('"', from) - from);
+
+        ++checked;
+        CHECK (contains (drillAttempt ("Gm11", key.c_str(), "58,65,69", 0, 16, 53), "\"ok\":true"));
+    }
+
+    CHECK (checked > 0);
+
+    /*  And the other half of that pair: the five keys chord practice's own
+        picker sends, which is a shorter list than the round trip covers -
+        `spread` is in the mapping because a task could carry it, not because
+        anything offers it on a menu. */
+    for (const auto* key : { "shell", "root", "rootless", "twohanded", "solo" })
+        CHECK (contains (drillAttempt ("Gm11", key, "58,65,69", 0, 16, 53), "\"ok\":true"));
+}
+
+TEST ("the chord-practice reading crosses the wire strict or loose")
+{
+    /*  Dm7 with the 9th on top, read both ways. The page sends 0 by default,
+        because somebody practising the chord in front of them wants to be told
+        when they played a different one; a chart's C7 very often means a C13,
+        and that is the other reading rather than the only one. */
+    const auto loose = analyseVoicing ("Dm7", "50,53,60,64", "", 1);
+    const auto strict = analyseVoicing ("Dm7", "50,53,60,64", "", 0);
+
+    CHECK (contains (loose, "\"matches\":true"));
+    CHECK (contains (loose, "good colour"));
+
+    CHECK (contains (strict, "\"matches\":false"));
+    CHECK (contains (strict, "does not name"));
+
+    //  And the strict reading does not offer what it would reject.
+    const auto suggested = analyseVoicing ("Dm7", "60", "rootless", 0);
+    CHECK (contains (suggested, "\"ok\":true"));
 }

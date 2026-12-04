@@ -4,6 +4,8 @@ A cross-platform jazz education app built on JUCE. Two modes over one chart:
 **chord practice** — reharmonise a progression and get real-time feedback on the voicings
 you play — and **solo practice**, which reads a line back note by note. A band comps,
 walks and keeps time under you, and the app can write you a line as well as read one.
+Beside the chart there is a second frame, **drills**: no chart at all, just *play an
+Fm11 as a rootless left-hand voicing* — then whether you did.
 
 It started as a proof of concept for the two core modules in
 [`docs/jazz_learning_app_design.pdf`](docs/jazz_learning_app_design.pdf) — the
@@ -27,7 +29,7 @@ all — see *Platform Notes* in [`CLAUDE.md`](CLAUDE.md).
 | `web` | **The user interface.** One page, served on the web and hosted by the app, plus the WebAssembly build, the offline worker and the smoke test that drives the built page. | engine API (as JSON) |
 | `app` | Platform shell: a webview showing `web/`, plus MIDI devices, the audio device and its electric piano, and file reading. | engine API, JUCE |
 | `assets` | What both shells need as files: the band's recorded instruments, and pdf.js. The app compiles these into its binary; `web/build.sh` copies them next to the page. | nothing |
-| `tests` | Engine unit tests (653), no JUCE, no third-party framework. | core engine, engine API |
+| `tests` | Engine unit tests (665), no JUCE, no third-party framework. | core engine, engine API |
 
 The core engine links no JUCE at all — that boundary is what keeps a future AUv3/VST3
 target possible without a rewrite, and the build enforces it (see below).
@@ -1070,7 +1072,14 @@ a page that does not boot is a failed job rather than a broken site. It needs `p
 - **Voicing analysis** — classifies what was played (shell, root position, rootless
   left-hand, two-handed rootless, solo, spread), checks it against the symbol, and explains
   what is missing, outside, clashing or muddy in the low register. A rootless voicing is not
-  told off for having no root. Findings are ordered problems-first.
+  told off for having no root. Findings are ordered problems-first. **How literally the
+  symbol is read is a setting**, in the *Voicings* panel and off by default: a chart's C7
+  very often means a C13, and with *allow the extensions the symbol does not name* on that
+  reads as good colour — off, it reads as a different chord, which is what you want when
+  the point is the symbol in front of you. It only ever works one way, and a strict reading
+  narrows the voicings it offers to ones it would accept.
+  **Where one hand ends and two begin follows your reach**, which you set under *Drills*:
+  the same four notes are a left-hand voicing for a tenth and a two-handed one for a ninth.
 - **The shapes themselves** — each voicing type is built from the structure a player learns
   it by, not from a stack of thirds. A rootless left hand is 3-7-9 and 7-3-13; a two-handed
   voicing is 3-7 under 9-13; a solo voicing holds its own root, the left hand playing the
@@ -1194,6 +1203,45 @@ a page that does not boot is a failed job rather than a broken site. It needs `p
   or three fingers landing at once both arrive as a chord rather than a stream of notes.
   Solo practice needs the same fact and does not want it grouped, so it is told per note
   instead — see *Chords in a line*.
+
+## Drills: a chord, a shape, and whether you played it
+
+The chart asks what you would play here. A drill asks for something named, which is
+most of what practice actually is — and unlike taste, it has an answer. *Drills*, the
+switch above the chart, swaps the sheet for one question at a time:
+
+```
+Play Gm11 as a rootless left-hand voicing.
+Minor 11ths - 2 of 4
+
+That is Gm11, as a rootless left-hand voicing.
+Bb3 F4 A4  -  Gm11
+```
+
+**It is the chord as written.** A Gm7 on a Gm11 drill fails: the tensions the symbol
+names are information, and dropping them is not a matter of taste. One checkbox loosens
+it in one direction — *allow the extensions the symbol does not name*, for the written
+C7 that everybody plays as a C13 — and it never works the other way round.
+
+**Strict is bounded by what a shape can hold.** A one-hand rootless voicing is three or
+four notes and a Gm11 has six, so "every named tone" would reject the voicing a pianist
+actually plays. What is required is the guide tones, the root only where the shape puts
+one underneath, at least one tension the symbol names, and an alteration where the symbol
+has one. The 5th is never required, in either setting. So `B♭–F–C` passes (3–7–11) and
+so does `B♭–F–A` (3–7–9), and a bare Gm7 does not.
+
+**Tell it how far you reach** — an octave to a twelfth, under *Drills* — and a chord no
+hand of that size can play is not set as an exercise. It also decides where one hand ends
+and two begin, which is a fact about your hands rather than about the voicing: the same
+four notes are a left-hand voicing for a tenth and a two-handed one for a ninth.
+
+*Show me one* works here too, and searches rather than looks up — which is how it can
+show you an Fm11 with an actual 11th in it, something the app's catalogue of stock shapes
+has no slot for. Every voicing it offers passes the drill it was offered for; a test says
+so, and so does the smoke check that drives the real page.
+
+The reasoning, the four wrong versions of the rule and what killed each are in
+[`docs/DRILLS.md`](docs/DRILLS.md).
 
 ## What you have been practising
 

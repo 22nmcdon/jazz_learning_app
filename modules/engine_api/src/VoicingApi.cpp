@@ -33,30 +33,11 @@ using namespace jazz::api::wire;
 namespace jazz::api
 {
 
-namespace
-{
-
-/** Maps the style key the page sends to the shape being practised. */
-std::optional<VoicingType> practiseTypeFor (const char* key)
-{
-    const std::string name = key != nullptr ? key : "";
-
-    if (name == "shell")      return VoicingType::shell;
-    if (name == "root")       return VoicingType::rootPosition;
-    if (name == "rootless")   return VoicingType::rootlessLeftHand;
-    if (name == "twohanded")  return VoicingType::twoHandedRootless;
-    if (name == "solo")       return VoicingType::solo;
-
-    return std::nullopt;  // "any": read the chart, do not drill a shape
-}
-
-}
-
 /** Analyses a played voicing against a chord symbol, optionally as an exercise
     in one particular voicing shape.
 */
 std::string analyseVoicing (const char* symbol, const char* midiNotesCsv,
-                                            const char* practiseStyle)
+                                            const char* practiseStyle, int allowExtraExtensions)
 {
     const auto chord = ChordSymbol::parse (symbol != nullptr ? symbol : "");
 
@@ -67,6 +48,7 @@ std::string analyseVoicing (const char* symbol, const char* midiNotesCsv,
 
     VoicingAnalyzer::Options options;
     options.practiseType = practiseTypeFor (practiseStyle);
+    options.allowUnnamedTensions = allowExtraExtensions != 0;
 
     const VoicingAnalyzer analyzer { options };
     const auto analysis = analyzer.analyse (voicing, *chord);

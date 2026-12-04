@@ -371,3 +371,67 @@ TEST ("the reach reaches the reading, not only the offer")
     task.reachSemitones = 12;
     CHECK (readDrill (task, voicing).isTheShape);
 }
+
+//==============================================================================
+TEST ("every hint meets the task it was offered for")
+{
+    /*  The same promise as the examples a reading carries, made about the
+        other source of them. `readDrill` filters `idiomaticVoicings`; this
+        searches instead, and both go through `meets` so there is one rule and
+        the app cannot hand a player a voicing it would then mark wrong.
+    */
+    auto offered = 0;
+
+    for (const auto& set : drillSets())
+        for (const auto& task : set.tasks)
+        {
+            const auto hints = drillExamples (task, 4);
+
+            //  Every task is satisfiable, so every task has something to show.
+            CHECK (! hints.empty());
+
+            for (const auto& hint : hints)
+            {
+                ++offered;
+                CHECK (readDrill (task, hint).met());
+            }
+        }
+
+    CHECK (offered > 50);
+}
+
+TEST ("a hint can carry an 11th, which no slot pattern can")
+{
+    /*  The gap `voicingsWithin` was built to close, now reaching a player: no
+        pattern in `idiomaticVoicings` has a place for an 11th, so the curated
+        answer to "show me one" cannot show an Fm11 with one in it. Measured
+        here: eight of the best twelve hints carry it.
+    */
+    auto task = taskFor ("Fm11", VoicingType::rootlessLeftHand);
+    const auto eleventh = toPitchClass (task.chord.root() + 5);
+
+    auto withIt = 0;
+
+    for (const auto& hint : drillExamples (task, 12))
+        if (hint.containsPitchClass (eleventh))
+            ++withIt;
+
+    CHECK (withIt > 0);
+}
+
+TEST ("a hint knows where the hand is coming from")
+{
+    /*  Ranked by travel per voice when the previous hand is given, which is
+        what makes a hint usable in the middle of a set rather than only at the
+        start of one. The nearest hint to a hand already in the lower register
+        has to be lower than the nearest to one up an octave.
+    */
+    const auto task = taskFor ("Gm11", VoicingType::rootlessLeftHand);
+
+    const auto fromLow = drillExamples (task, 1, { 53, 57, 60 });
+    const auto fromHigh = drillExamples (task, 1, { 65, 69, 72 });
+
+    CHECK (! fromLow.empty());
+    CHECK (! fromHigh.empty());
+    CHECK (fromLow.front().lowestNote() < fromHigh.front().lowestNote());
+}

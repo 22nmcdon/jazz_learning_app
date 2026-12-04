@@ -1201,6 +1201,88 @@ body, .sheet, .dock, .top-bar, .menu-panel, .colophon {
 }
 .chart-bar > .menu-wrap { position: static; }
 
+/*  The frame switch is the one control on this row that is not a `.link-btn`,
+    and a switch is taller than a link: 7px of padding and a border either side
+    put the stock `.mode-switch` at 29px against a row of 26. Measured, that is
+    3px of chart gone at **every** width - small, and exactly the kind of thing
+    the claim "this row is free" stops being true by.
+
+    So it is sized to fit inside the row rather than to look like the switch in
+    the top bar: 4px of padding puts it at 23px, under the 26 the links already
+    need, and the row does not move.
+
+    **And it has to be narrow, not only short.** The row at 390px is 342px wide
+    and its four controls plus three gaps came to 342 exactly - so a stock
+    switch at 126px squeezed *The band* until its label wrapped, and that was
+    6px of chart gone at phone width in solo practice. Smaller type and less
+    letter-spacing bring it to 110px, which fits with room to spare. No new
+    breakpoint: one size, measured at 390 through 1440. */
+.frame-switch .mode-option {
+  padding: 4px 8px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+/* --- the drill frame ------------------------------------------------------ */
+/*  Where the sheet would be, and laid out as the question it is: one line you
+    can read from the keyboard, then the answer, then what to do next.
+
+    No paper and no border. The sheet looks like a sheet because it is one;
+    this is the app asking you something, so it reads as type on the page
+    rather than as a document on a stand. */
+.drill { padding-block: clamp(18px, 6vh, 64px); text-align: center; }
+
+.drill-ask {
+  font-family: var(--serif);
+  font-size: clamp(22px, 5vw, 34px);
+  line-height: 1.25;
+  margin: 0;
+}
+.drill-progress {
+  font-family: var(--sans);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: var(--text-soft);
+  margin: 10px 0 0;
+}
+.drill-read {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: clamp(16px, 4vh, 34px);
+}
+.drill-verdict { font-family: var(--serif); font-size: 16px; line-height: 1.4; }
+/* The same ink the chart mode's "that is the chord" verdict uses, because it
+   is the same sentence. */
+.drill-verdict.met { color: var(--sage); }
+.drill-played { font-family: var(--sans); font-size: 12px; color: var(--text-soft); }
+.drill-said {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--text-soft);
+}
+.drill-said li { margin-top: 3px; }
+.drill-hint {
+  font-family: var(--sans);
+  font-size: 12.5px;
+  color: var(--text-soft);
+  margin: clamp(12px, 3vh, 22px) 0 0;
+  line-height: 1.6;
+}
+.drill-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: clamp(16px, 4vh, 30px);
+}
+
 /* Hung from the left, because its button is at the left of the row. */
 #chartPanel {
   left: 0;
@@ -2142,6 +2224,14 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
      chart, so it needs nothing said to it here: it wraps on its own, and it
      wraps the same way the controls beside it do. */
 
+  /*  The chart's row is four controls and three gaps, and once the frame
+      switch joined them the three gaps were the slack. 18px each came to 54 on
+      a row with 342 to spend; 10px gives back 24, which is what keeps *The
+      band*'s label on one line at 360 and 375 as well as at 390. Below that -
+      320px, a phone nothing else here is measured at either - it wraps again
+      and the row grows 6px. Said rather than claimed to be fixed. */
+  .chart-bar { gap: 8px 10px; }
+
   /* The transport's two groups are a line each here rather than sharing one,
      and at 390px the wider of the two - the switch and the tempo mark - wants
      346px of the 342px on offer. Four pixels, but a line either way, and a
@@ -2338,7 +2428,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
            flips. The chart, the keyboard, the MIDI connection and the audio
            device all stay exactly as they are; what changes is what a click on
            a bar does and what the dock says back. -->
-      <div class="mode-switch" role="radiogroup" aria-label="What to practise">
+      <div class="mode-switch" id="modeSwitch" role="radiogroup" aria-label="What to practise">
         <button class="mode-option" type="button" id="modeChords" role="radio" aria-checked="true">Chords</button>
         <button class="mode-option" type="button" id="modeSolo" role="radio" aria-checked="false">Solo</button>
       </div>
@@ -2421,7 +2511,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
           <div class="menu-group">
             <span class="menu-title">About</span>
             <div class="colophon">
-              <span>Engine: <code>modules/core_engine</code> - 653 unit tests, no JUCE.</span>
+              <span>Engine: <code>modules/core_engine</code> - 665 unit tests, no JUCE.</span>
               <span id="colophonEngine"></span>
               <span id="colophonFraming"></span>
               <span id="colophonBuild"></span>
@@ -2593,7 +2683,30 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
          about twenty, and the page already has two menus shaped exactly like
          it. -->
     <div class="chart-bar">
-      <div class="menu-wrap">
+      <!-- **Chart or drills: a frame, not a third mode.** `state.mode` is
+           still two-valued and both of its values are about a chart - what
+           would you play over this bar. A drill asks a different question
+           with no chart in it at all ("play an Fm11 as a rootless left
+           hand"), which is why it is a frame: the top bar, the keyboard and
+           the dock are the same instrument, and what changes is the middle.
+
+           It is on *this* row and not in the top bar because the top bar has
+           no labelled control spare - measured at 38px of chart for one at
+           1024px - and this row is free: it exists either way and is the same
+           height whatever is in it. The row's own cost is that it scrolls away
+           with a long chart, which is right for a between-tunes gesture and is
+           the same bargain `Chart` beside it already takes.
+
+           It stays visible in the drill frame, which is what makes one switch
+           enough. Only the sheet below it is hidden - a second copy of this
+           control in a drill-only row would be the second implementation of a
+           screen the architecture rules out. -->
+      <div class="mode-switch frame-switch" role="radiogroup" aria-label="What to practise on">
+        <button class="mode-option" type="button" id="frameChart" role="radio" aria-checked="true">Chart</button>
+        <button class="mode-option" type="button" id="frameDrills" role="radio" aria-checked="false">Drills</button>
+      </div>
+
+      <div class="menu-wrap" id="chartWrap">
         <button class="link-btn" type="button" id="chartButton"
                 aria-expanded="false" aria-controls="chartPanel">Chart</button>
 
@@ -2704,6 +2817,23 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
                 <i>Show me one</i> keeps going: press it again for the next shape.</p>
             </div>
 
+            <!-- The other half of what the page reads you against, which is why
+                 it is in this panel and not under *Practice*: not the shape but
+                 how literally the symbol is taken. Off, the chord is read as
+                 written - which is the strict reading, and the one somebody
+                 practising the chord in front of them wants. -->
+            <div class="menu-field">
+              <label class="menu-option">
+                <input type="checkbox" id="allowExtensions">
+                Allow the extensions the symbol does not name
+              </label>
+              <p class="menu-note">Charts leave the ordinary extensions out: a written C7 is
+                usually meant as a C13, and with this on that reads as good colour. Off, it
+                reads as a different chord - which is what you want when the point is the
+                symbol in front of you. It only ever works one way: a voicing missing the
+                chord's own notes fails either way.</p>
+            </div>
+
             <!-- Your own shapes, saved against a chord *quality* rather than a
                  chord - so one you found over Dm7 comes back on every minor
                  chord in every key, in the register you found it in. -->
@@ -2784,9 +2914,85 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
           </div>
         </div>
       </div>
+
+      <!-- **The sixth popover, and its question is "what are we drilling".**
+           The five before it are the machine, this take, which tune, what you
+           are read against, and who is playing with you. A drill run is none
+           of those: it is a set of chords, a hand to play them with, and how
+           strictly the symbol is read. It is on this row for the same reason
+           the Chart button is - these are things you set the room up with and
+           then play - and it shows only in the frame it belongs to.
+
+           Your reach is in here rather than under *Practice* because that
+           panel is about the machine, and a hand is not. It is a fact about
+           the player, which is what a drill run is set up with. -->
+      <div class="menu-wrap chart-bar-end" id="drillWrap" hidden>
+        <button class="link-btn" type="button" id="drillButton"
+                aria-expanded="false" aria-controls="drillPanel">Drills</button>
+
+        <div class="menu-panel" id="drillPanel" hidden>
+          <div class="menu-group">
+            <div class="menu-field">
+              <label class="menu-label" for="drillSet">What to practise</label>
+              <select class="menu-select" id="drillSet"></select>
+              <p class="menu-note" id="drillSetNote"></p>
+            </div>
+          </div>
+
+          <div class="menu-group">
+            <span class="menu-title">Your hands</span>
+
+            <div class="menu-field">
+              <label class="menu-label" for="drillReach">How far you reach</label>
+              <select class="menu-select" id="drillReach">
+                <option value="12">An octave</option>
+                <option value="14" selected>A 9th</option>
+                <option value="16">A 10th</option>
+                <option value="17">An 11th</option>
+                <option value="19">A 12th</option>
+              </select>
+              <p class="menu-note" id="drillReachNote">A chord no hand of that size can play is
+                not set as an exercise. It also decides where one hand ends and two begin, which
+                is a fact about your hands rather than about the voicing.</p>
+            </div>
+          </div>
+
+          <div class="menu-group">
+            <label class="menu-option">
+              <input type="checkbox" id="drillLoose">
+              Allow the extensions the symbol does not name
+            </label>
+            <p class="menu-note">Off, a drill is the chord as written: a C13 played on a C7
+              is not a C7. On, the extensions a chart leaves out are welcome, which is the
+              ordinary case on a real chart. It only ever works one way - a Gm7 is never a
+              Gm11, in either setting, because that is missing information rather than taste.</p>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <div class="sheet">
+    <!-- The drill frame's middle. A sibling of the sheet rather than a second
+         page: the row above it, the keyboard below it and the engine behind it
+         are all the same ones. -->
+    <section class="drill" id="drillSection" hidden>
+      <p class="drill-ask" id="drillAsk">Loading the drills...</p>
+      <p class="drill-progress" id="drillProgress"></p>
+
+      <div class="drill-read" id="drillRead" hidden>
+        <span class="drill-verdict" id="drillVerdict"></span>
+        <span class="drill-played" id="drillPlayed"></span>
+        <ul class="drill-said" id="drillSaid"></ul>
+      </div>
+
+      <p class="drill-hint" id="drillHintText" hidden></p>
+
+      <div class="drill-actions">
+        <button class="play-btn" type="button" id="drillNext">Next chord</button>
+        <button class="link-btn" type="button" id="drillRestart">Start the set again</button>
+      </div>
+    </section>
+
+    <div class="sheet" id="chartSheet">
       <!-- The head is in the top bar, where it stays put while the music
            scrolls. What used to sit here as well was a line saying to click a
            bar - two lines of it, one per mode - and both are in the cheat sheet
@@ -3127,6 +3333,10 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
 
       <li><b>Bring a chart in, or take one away.</b>
         <span>An iReal Pro link, a PDF or pasted chords in; a link or a printed page out.</span></li>
+
+      <li><b>Drills</b>
+        <span>- the switch above the chart - swaps it for one named chord at a time:
+        play an Fm11 as a rootless left hand, and be told whether you did.</span></li>
     </ul>
 
     <ul class="help-list" id="helpPanelPlaying" hidden>
@@ -3537,6 +3747,15 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     chosenScale: 0,
     mode: "chords",     // "chords" or "solo" - a state, never a route
 
+    /*  Which frame is up: "chart" or "drills".
+
+        Separate from `mode` rather than a third value of it, and the two are
+        not the same kind of thing. Both modes are about a chart - what would
+        you play over this bar - and the drills are about a chord with no chart
+        anywhere near it. So `mode` keeps its two values and stays exactly what
+        it was; this says which middle of the page is showing. */
+    frame: "chart",
+
     /*  The saved tune on the stand, or 0 for a chart that is not one.
 
         A take over an unsaved chart still counts as practice - it goes in the
@@ -3546,6 +3765,12 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     openFamily: null,
     spotted: null,
     style: "any",
+
+    /*  How literally the chord symbol is read. Off by default: a chart's C7
+        very often means a C13, but somebody practising the chord in front of
+        them wants to be told when they played a different one, and that
+        reading was the one the page could not ask for. */
+    allowExtensions: false,
     range: { low: 48, high: 72 }
   };
 
@@ -4002,10 +4227,15 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
    "armTake", "armLabel", "practising",
    "compPlace", "compSummary", "compSummaryHead", "compObservations",
    "readingWrap", "readingButton", "readingPanel",
-   "voicingStyle", "soundBank",
+   "voicingStyle", "allowExtensions", "soundBank",
    "lineStyle", "lineStyleNote", "chordTabs",
    "saveVoicing", "voicingLibraryNote", "voicingList",
-   "tabTake", "panelTake", "takeHead", "takeRows", "takeNote"].forEach(function (id) {
+   "tabTake", "panelTake", "takeHead", "takeRows", "takeNote",
+   "frameChart", "frameDrills", "chartWrap", "drillWrap", "drillButton", "drillPanel",
+   "modeSwitch", "transport", "chartSheet",
+   "drillSet", "drillSetNote", "drillReach", "drillReachNote", "drillLoose",
+   "drillSection", "drillAsk", "drillProgress", "drillRead", "drillVerdict",
+   "drillPlayed", "drillSaid", "drillHintText", "drillNext", "drillRestart"].forEach(function (id) {
     el[id] = document.getElementById(id);
   });
 
@@ -4122,7 +4352,8 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     "jazzCompStyles", "jazzCompingVoicing", "jazzCompPlan", "jazzCompHit",
     "jazzCompTake", "jazzWalkingBass", "jazzImprovisedLine",
     "jazzSoloStartTake", "jazzSoloSetBar", "jazzSoloPlayNote", "jazzSoloEndTake",
-    "jazzPracticeReading", "jazzTuneProgress"
+    "jazzPracticeReading", "jazzTuneProgress",
+    "jazzDrillSets", "jazzDrillAttempt", "jazzDrillHints"
   ];
 
   /** The calls the engine beside this page does not have.
@@ -4293,6 +4524,11 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
   var BASE_GAP = 4;
 
   function layOutChart() {
+    // Nothing to justify when the sheet is not the thing in the zone. Without
+    // this it would hand the drill frame's slack to a hidden chart, and write
+    // a gap that the next render would start from.
+    if (state.frame === "drills") return;
+
     var zone = document.querySelector(".chart-zone");
     var section = document.querySelector(".sheet-section");
     var sheet = document.querySelector(".sheet");
@@ -5134,6 +5370,14 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     // writes into is not on screen. In time the same panel is written by
     // `drawCompHit` instead, one gesture at a time - there are no held notes
     // to read, because the keys have stopped latching.
+    /*  A drill is the same gesture read against a different question - held
+        notes, no chart - so it comes through here rather than growing a second
+        path from the keyboard. Nothing below this line knows about drills. */
+    if (state.frame === "drills") {
+      await readDrillAttempt();
+      return;
+    }
+
     if (state.mode === "solo" || transport.inTime) return;
 
     // Held, not struck: in this mode the hand is whatever is still latched
@@ -5160,8 +5404,9 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     var askingAbout = chord + "|" + state.heldNotes.join(",");
     voicingQuestion.asked = askingAbout;
 
-    var result = await call("jazzAnalyseVoicing", ["string", "string", "string"],
-                      [chord, state.heldNotes.join(","), state.style === "any" ? "" : state.style]);
+    var result = await call("jazzAnalyseVoicing", ["string", "string", "string", "number"],
+                      [chord, state.heldNotes.join(","), state.style === "any" ? "" : state.style,
+                       state.allowExtensions ? 1 : 0]);
     if (result === null || !result.ok || voicingQuestion.asked !== askingAbout) return;
 
     el.verdict.textContent = result.summary;
@@ -9548,6 +9793,17 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     applyStyle(el.voicingStyle.value);
   });
 
+  el.allowExtensions.addEventListener("change", function () {
+    state.allowExtensions = el.allowExtensions.checked;
+    rememberFlag("AllowExtensions", state.allowExtensions);
+
+    /*  Re-read what is already under the hands. The setting changes the
+        answer rather than the question, so leaving the old verdict on screen
+        would be the page showing a reading of a rule it is no longer using -
+        and the hands have not moved, so there is nothing to wait for. */
+    analyseVoicing();
+  });
+
 
   /** Puts an idiomatic voicing of the chosen shape on the keyboard - the
       "sentence starter" for a chord the player does not have under their hands. */
@@ -9694,6 +9950,16 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
   });
 
   el.showVoicing.addEventListener("click", async function () {
+    /*  In the drill frame this button means what it says and what it has
+        always said - show me one - so it is the same button rather than a
+        second one in the drill's own row. What differs is only where the
+        voicing comes from: searched against the task instead of looked up
+        against the chart's chord. */
+    if (state.frame === "drills") {
+      await showDrillHint();
+      return;
+    }
+
     var chord = selectedChord();
     if (!chord) return;
 
@@ -11979,6 +12245,442 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     refreshChart();
   });
 
+  // --- drills ---------------------------------------------------------------
+  /*  The app's other question: not "what would you play over this bar" but
+      "play an Fm11 as a rootless left-hand voicing" - then whether you did.
+
+      A frame rather than a third mode, for the reason the switch above the
+      chart gives. What that buys is that almost nothing here is new: the
+      keyboard, the held notes, the sustain pedal, the computer keys and the
+      engine funnel are the ones chord practice uses, and this is one more
+      thing `analyseVoicing` can be asking. What is genuinely different is
+      that a drill names its own chord, so nothing here reads the chart.
+
+      `docs/DRILLS.md` has the argument; `jazz/core/Drill.h` has the rule. No
+      verdict is decided on this page - `jazzDrillAttempt` says whether an
+      attempt was met and this draws what it said. */
+  var drill = {
+    sets: [],          // the catalogue, as the engine sent it for this reach
+    set: null,         // the one being practised
+    at: 0,             // which task in it
+    reach: 14,         // semitones; the engine's own default until told otherwise
+    loose: false,
+    asking: "",        // the question outstanding, so a slow answer cannot win
+    shownFor: "",      // which task the walk through the hints is on
+    shownIndex: 0,
+    chartHead: null    // the tune's head, kept while the drills borrow it
+  };
+
+  function drillTask() {
+    if (!drill.set || !drill.set.tasks.length) return null;
+    return drill.set.tasks[Math.min(drill.at, drill.set.tasks.length - 1)] || null;
+  }
+
+  /** The reach and the looseness, remembered - they are how the room is set
+      up rather than work, which is the line `remember` draws. */
+  function rememberDrillSetup() {
+    remember("DrillReach", drill.reach);
+    rememberFlag("DrillLoose", drill.loose);
+    if (drill.set) remember("DrillSet", drill.set.key);
+  }
+
+  /** Asks the engine for the sets this hand can play, and puts one up.
+
+      Re-asked whenever the reach changes, because the answer depends on it:
+      a task no voicing within the reach satisfies is left out of the set
+      rather than set as an exercise nobody can do. */
+  async function loadDrillSets(preferredKey) {
+    var answer = await call("jazzDrillSets", ["number"], [drill.reach]);
+
+    if (answer === null || !answer.ok) {
+      el.drillAsk.textContent = "The drills need the engine, and it has not answered.";
+      return;
+    }
+
+    drill.sets = answer.sets || [];
+    drill.reach = answer.reach;   // clamped there, so the page shows what is true
+
+    fillDrillPicker();
+    chooseDrillSet(preferredKey || (drill.set ? drill.set.key : recall("DrillSet")));
+  }
+
+  function fillDrillPicker() {
+    el.drillSet.textContent = "";
+
+    drill.sets.forEach(function (set) {
+      var option = document.createElement("option");
+      option.value = set.key;
+      option.textContent = set.name;
+      el.drillSet.appendChild(option);
+    });
+  }
+
+  function chooseDrillSet(key) {
+    var found = null;
+
+    drill.sets.forEach(function (set) {
+      if (set.key === key) found = set;
+    });
+
+    // The same forgiveness `drillSetFor` gives a stored key the engine has
+    // since renamed: put a drill up rather than nothing.
+    drill.set = found || drill.sets[0] || null;
+    drill.at = 0;
+
+    if (drill.set) el.drillSet.value = drill.set.key;
+
+    rememberDrillSetup();
+    showDrillTask();
+  }
+
+  /** The question, and how far through the set it is.
+
+      Said in the sheet's own head as well, because that is where the page
+      names what you are playing - and in this frame what you are playing is
+      a drill rather than a tune. */
+  function showDrillTask() {
+    var task = drillTask();
+
+    el.drillRead.hidden = true;
+    el.drillHintText.hidden = true;
+    el.drillSaid.textContent = "";
+
+    /*  Before the catalogue has arrived there is nothing to ask and nothing
+        has gone wrong, so the markup's own "Loading the drills..." is left
+        where it is. An engine that does not answer is `loadDrillSets`' to
+        report - saying "no drills" here would be this function guessing at a
+        cause it does not know. */
+    if (!drill.set) {
+      el.drillProgress.textContent = "";
+      return;
+    }
+
+    el.drillSetNote.textContent = drill.set.summary
+      + (drill.set.outOfReach
+           ? " " + drill.set.outOfReach + (drill.set.outOfReach === 1 ? " chord in" : " chords in")
+             + " this set need a bigger hand than you have told us about, so they are not here."
+           : "");
+
+    if (!task) {
+      /*  Every task of this set is out of reach. Said rather than shown as an
+          empty set, because the honest answer names the cause - a set with
+          nothing in it looks like a bug and this is a setting. */
+      el.drillAsk.textContent = "Nothing in this set fits a hand that reaches "
+                              + drillReachName(drill.reach) + ".";
+      el.drillProgress.textContent = drill.set.name;
+      showChartHead(drill.set.name, "Drills", "out of reach");
+      return;
+    }
+
+    el.drillAsk.textContent = "Play " + task.chord + " as a " + task.shapeName + ".";
+    el.drillProgress.textContent = drill.set.name + " - " + (drill.at + 1)
+                                 + " of " + drill.set.tasks.length;
+
+    showChartHead(drill.set.name, "Drills",
+                  (drill.at + 1) + " of " + drill.set.tasks.length);
+  }
+
+  function drillReachName(semitones) {
+    if (semitones <= 12) return "an octave";
+    if (semitones <= 14) return "a 9th";
+    if (semitones <= 16) return "a 10th";
+    if (semitones <= 17) return "an 11th";
+    return "a 12th";
+  }
+
+  /** Reads what is held against the task. The drill half of `analyseVoicing`.
+
+      Guarded the same way, and for the same reason: an engine call is a
+      promise over the app's bridge, so two keys pressed quickly can come back
+      in the other order and leave the verdict describing a hand that is no
+      longer down. */
+  async function readDrillAttempt() {
+    var task = drillTask();
+
+    if (!task) return;
+
+    if (!state.heldNotes.length) {
+      el.drillRead.hidden = true;
+      return;
+    }
+
+    var askingAbout = task.chord + "|" + task.shape + "|" + state.heldNotes.join(",");
+    drill.asking = askingAbout;
+
+    var answer = await call("jazzDrillAttempt",
+                            ["string", "string", "string", "number", "number", "number"],
+                            [task.chord, task.shape, state.heldNotes.join(","),
+                             drill.loose ? 1 : 0, drill.reach, task.anchor]);
+
+    if (answer === null || !answer.ok || drill.asking !== askingAbout) return;
+
+    el.drillRead.hidden = false;
+    el.drillVerdict.textContent = answer.summary;
+    el.drillVerdict.classList.toggle("met", answer.met);
+    el.drillPlayed.textContent = answer.notes
+                               + (answer.played ? "  -  " + answer.played : "");
+
+    el.drillSaid.textContent = "";
+
+    /*  The engine's own words, not a second opinion about them. Two at most,
+        which is what the chord mode's finding row shows: a player mid-chord
+        reads one line, and the rest is in the summary above it. */
+    (answer.said || []).slice(0, 2).forEach(function (line) {
+      var item = document.createElement("li");
+      item.textContent = line;
+      el.drillSaid.appendChild(item);
+    });
+  }
+
+  /** "Show me one", in this frame - the dock's own button, relabelled.
+
+      Searched rather than looked up, which is the whole point: no slot
+      pattern in `idiomaticVoicings` has a place for an 11th, so the curated
+      answer cannot show an Fm11 with one in it. These are filtered through
+      the same rule the attempt is marked by, so the app cannot hand over a
+      voicing and then mark it wrong. */
+  async function showDrillHint() {
+    var task = drillTask();
+
+    if (!task) return;
+
+    var answer = await call("jazzDrillHints",
+                            ["string", "string", "string", "number", "number", "number", "number"],
+                            [task.chord, task.shape, state.heldNotes.join(","),
+                             drill.loose ? 1 : 0, drill.reach, task.anchor, 3]);
+
+    if (answer === null || !answer.ok) return;
+
+    el.drillHintText.hidden = false;
+
+    if (!answer.voicings.length) {
+      /*  A real answer rather than an error, and on a task the menu offered it
+          is a disagreement worth saying out loud: the set said this is
+          playable and the hint cannot find one. */
+      el.drillHintText.textContent = "Nothing within that reach, in that shape, says "
+                                   + task.chord + ".";
+      return;
+    }
+
+    /*  Named *and* put under the hands, the way "show me one" already works in
+        chord practice: a voicing written in letters is a different thing from
+        one you can see and hear. Pressing again walks to the next, so the
+        answer is a vocabulary rather than one shape.
+
+        It is then read back by `analyseVoicing`, which says "met" - which is
+        the invariant made visible: a hint the app offers passes the drill the
+        app set. */
+    var key = task.chord + "/" + task.shape + "/" + answer.voicings.length;
+    drill.shownIndex = drill.shownFor === key
+                         ? (drill.shownIndex + 1) % answer.voicings.length : 0;
+    drill.shownFor = key;
+
+    var chosen = answer.voicings[drill.shownIndex];
+
+    el.drillHintText.textContent = "Try " + chosen.describe
+      + (answer.voicings.length > 1
+           ? " - press again for another of " + answer.voicings.length + "."
+           : ".");
+
+    stopAllNotes();
+    state.heldNotes = chosen.notes.slice().sort(function (a, b) { return a - b; });
+    ensureNotesVisible(state.heldNotes);
+    playChord(state.heldNotes);
+    paintKeyboard();
+    analyseVoicing();
+  }
+
+  function nextDrillTask(step) {
+    if (!drill.set || !drill.set.tasks.length) return;
+
+    drill.at = (drill.at + step + drill.set.tasks.length) % drill.set.tasks.length;
+    showDrillTask();
+
+    // The hand that answered the last question is not an answer to this one.
+    state.heldNotes = [];
+    pedal.holding = [];
+    stopAllNotes();
+    forgetOpenKeys();
+    paintKeyboard();
+  }
+
+  /** Chart or drills: which middle of the page is showing.
+
+      The parallel of `applyMode`, and deliberately a short function. Nothing
+      is torn down: the chart, the keyboard, the MIDI connection and the audio
+      device all stay as they are, exactly as they do across a change of mode. */
+  function applyFrame() {
+    var drilling = state.frame === "drills";
+
+    document.body.dataset.frame = state.frame;
+
+    el.frameChart.setAttribute("aria-checked", drilling ? "false" : "true");
+    el.frameDrills.setAttribute("aria-checked", drilling ? "true" : "false");
+
+    el.chartSheet.hidden = drilling;
+    el.drillSection.hidden = !drilling;
+
+    // The chart's own controls, and the questions that are about a chart.
+    el.chartWrap.hidden = drilling;
+    el.readingWrap.hidden = drilling;
+    el.drillWrap.hidden = !drilling;
+
+    if (drilling) {
+      setChartOpen(false);
+      setReadingOpen(false);
+      setBandOpen(false);
+    } else {
+      setDrillOpen(false);
+    }
+
+    /*  A drill is one chord with nothing counting, so there is no clock and no
+        band in this frame. In time is left exactly as the player set it and is
+        put back on the way out - a frame is somewhere you go and come back
+        from, not a setting you lose. */
+    if (drilling) stopTransport();
+
+    el.transport.hidden = drilling;
+    el.modeSwitch.hidden = drilling;
+    el.feedback.hidden = drilling || el.feedback.hidden;
+    el.soloPanel.hidden = drilling || el.soloPanel.hidden;
+    el.meter.hidden = drilling || el.meter.hidden;
+    el.bandWrap.hidden = drilling || el.bandWrap.hidden;
+
+    // The dock's chord controls. "Show me one" is the one that means something
+    // here, and it means the same thing - so it is the same button.
+    el.playChord.hidden = drilling || el.playChord.hidden;
+    el.nameChord.hidden = drilling || el.nameChord.hidden;
+    /*  Set outright rather than `drilling || already hidden`, unlike the three
+        above it: `applyMode` owns those and puts them back on the way out,
+        and nothing else on the page ever hides this one - so left to the same
+        pattern it would have gone to the drills and stayed there. */
+    el.guideButton.hidden = drilling;
+    el.practising.hidden = drilling || el.practising.hidden;
+
+    document.title = drilling ? "Jazz Learning App: Drills"
+                              : "Jazz Learning App: " + (state.mode === "solo" ? "Solo" : "Chords");
+
+    if (drilling) {
+      /*  The head is borrowed rather than hidden. It is where the page names
+          what you are playing, and in this frame that is a drill set - but it
+          is also the only copy of the tune's own head, so it is kept here and
+          handed back on the way out. Hiding it instead would have shortened
+          the top bar, which is a height the chart would then have to lose
+          again on the way back. */
+      if (!drill.chartHead)
+        drill.chartHead = { title: el.sheetTitle.textContent,
+                            style: el.sheetStyle.textContent,
+                            credit: el.sheetCredit.textContent };
+
+      el.showVoicing.textContent = "Show me one";
+      showDrillTask();
+    } else {
+      // The head names the tune again, and the mode gets its own say back.
+      if (drill.chartHead) {
+        el.sheetTitle.textContent = drill.chartHead.title;
+        el.sheetStyle.textContent = drill.chartHead.style;
+        el.sheetCredit.textContent = drill.chartHead.credit;
+        drill.chartHead = null;
+      }
+
+      applyMode();
+      layOutChart();
+    }
+
+    stopAllNotes();
+    state.heldNotes = [];
+    pedal.holding = [];
+    forgetOpenKeys();
+    paintKeyboard();
+  }
+
+  function setFrame(frame) {
+    if (frame === state.frame) return;
+
+    // Whatever was counting belongs to the frame it was counting in.
+    if (solo.armed) stopTake();
+    if (comp.armed) stopCompTake();
+
+    state.frame = frame;
+    setMenuOpen(false);
+    applyFrame();
+
+    if (frame === "drills" && !drill.sets.length) loadDrillSets();
+  }
+
+  /** The reach, the looseness and the set that was up - how the room is set up
+      rather than work, which is the line `remember` draws.
+
+      Not the task number, deliberately. Where you got to in a set is work, and
+      a set that came back open at chord nine of twelve would be the page
+      remembering a session rather than a preference. It is also validated like
+      everything else recalled, because a store the page does not own can hold
+      anything - and the set itself is only *preferred*: whether it exists is
+      the engine's answer, asked for when the frame is first opened. */
+  function recallDrillSetup() {
+    var reach = recallNumber("DrillReach", 5, 24);
+
+    if (reach !== null) {
+      drill.reach = reach;
+      el.drillReach.value = String(reach);
+
+      // A reach the picker has no entry for - stored by a later version, or
+      // typed into the store by hand - leaves the select showing nothing.
+      // The number is still the one used; the picker shows the nearest it has.
+      if (el.drillReach.value !== String(reach)) el.drillReach.value = "14";
+    }
+
+    drill.loose = recallFlag("DrillLoose");
+    el.drillLoose.checked = drill.loose;
+  }
+
+  /** Chord practice's own looseness, remembered on the same terms - it is how
+      the room is set up, not work. Separate from the drills' because they are
+      separate questions asked in separate frames: reading a chart loosely and
+      drilling a chord loosely are not one preference. */
+  function recallReadingSetup() {
+    state.allowExtensions = recallFlag("AllowExtensions");
+    el.allowExtensions.checked = state.allowExtensions;
+  }
+
+  function setDrillOpen(open) {
+    el.drillPanel.hidden = !open;
+    el.drillButton.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  el.frameChart.addEventListener("click", function () { setFrame("chart"); });
+  el.frameDrills.addEventListener("click", function () { setFrame("drills"); });
+
+  el.drillButton.addEventListener("click", function () {
+    setDrillOpen(el.drillPanel.hidden);
+  });
+
+  el.drillSet.addEventListener("change", function () {
+    chooseDrillSet(el.drillSet.value);
+  });
+
+  el.drillReach.addEventListener("change", function () {
+    drill.reach = Number(el.drillReach.value) || 14;
+    rememberDrillSetup();
+
+    // The catalogue depends on the reach, so it is asked again rather than
+    // filtered here: which tasks a hand can play is the engine's answer.
+    loadDrillSets(drill.set ? drill.set.key : "");
+  });
+
+  el.drillLoose.addEventListener("change", function () {
+    drill.loose = el.drillLoose.checked;
+    rememberDrillSetup();
+    readDrillAttempt();
+  });
+
+  el.drillNext.addEventListener("click", function () { nextDrillTask(1); });
+
+  el.drillRestart.addEventListener("click", function () {
+    drill.at = 0;
+    showDrillTask();
+  });
+
   // --- boot ----------------------------------------------------------------
   buildKeyboard();
 
@@ -12293,6 +12995,8 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     // comping style has to be checked against the list the engine just gave,
     // and a recalled band member has to be a band member the mode allows.
     recallPracticeSettings();
+    recallDrillSetup();
+    recallReadingSetup();
 
     applyMode();
 

@@ -46,7 +46,28 @@ std::string voicingShape (const char* symbol, const char* midiNotesCsv);
 
 /** A saved shape put back on a chord, in the register it was saved in. */
 std::string voicingFromShape (const char* symbol, const char* offsetsCsv, int anchorNote);
-std::string analyseVoicing (const char* symbol, const char* midiNotesCsv, const char* practiseStyle);
+/** A played voicing read against the chord the chart says.
+
+    @param allowExtraExtensions  let a tension the symbol does not name count
+                 as good colour - the chart's unwritten C13 under a written C7.
+                 Zero reads the symbol as written, which is what chord practice
+                 sends by default: somebody practising the chord in front of
+                 them wants to be told when they played a different one. One
+                 direction only; it never lets a voicing with *less* in it
+                 pass, and a note outside the chord's scale is a problem in
+                 either setting.
+
+                 **The strict reading also narrows the examples**, because a
+                 reading that suggested what it would reject would be the app
+                 contradicting itself on one screen. Nothing surviving is the
+                 honest answer and comes back as an empty list.
+
+                 This is a new argument on a call whose *name* has not changed,
+                 so the boot check cannot see it - an older engine ignores it
+                 and reads permissively, which is what it always did.
+*/
+std::string analyseVoicing (const char* symbol, const char* midiNotesCsv, const char* practiseStyle,
+                            int allowExtraExtensions);
 std::string importIRealPro (const char* text);
 
 /** Writes the chart back out as an iReal Pro link.
@@ -379,5 +400,78 @@ std::string practiceReading (const char* history, int today);
                     that had to be told what a tune is.
 */
 std::string tuneProgress (const char* progressionText, const char* history, int today);
+
+//==============================================================================
+/*  Drills: practising a chord away from any chart.
+
+    The app's other question. A chart asks "what would you play here"; a drill
+    asks "play an Fm11 as a rootless left hand" - which is most of what
+    practice actually is, and is the part that is decidable rather than a
+    matter of taste. `docs/DRILLS.md` has the argument; `jazz/core/Drill.h` has
+    the rule.
+
+    Stateless, all three of them. A drill has nothing for a memory to hold: the
+    task is in the question and the verdict is settled by the notes, so the solo
+    take stays the one stateful corner of this API.
+
+    @param reachSemitones  how far the player's hand stretches. Zero or less
+                 means the hand the engine assumes (a 9th), which is what a
+                 shell with no such setting sends. It is **clamped** to
+                 something playable rather than refused - a preference with no
+                 wrong answer, unlike a tick off the wire.
+*/
+
+/** Every drill set, with the tasks a hand of this size can actually play.
+
+    A task left out is one no voicing within the reach satisfies, and leaving it
+    out is the point: an exercise that cannot be done teaches a player that they
+    cannot play. Each set carries `outOfReach`, how many of its tasks were
+    dropped, so a shell can say why a set looks short instead of quietly
+    showing a shorter one. A set whose every task was dropped still comes back,
+    empty, because a menu wants to know the set exists and is out of reach.
+
+    Each task carries its `shape` as the same key `drillAttempt` takes back, so
+    a page never holds its own table of shape names - the drift every catalogue
+    on this wire exists to prevent.
+*/
+std::string drillSets (int reachSemitones);
+
+/** One attempt at one task.
+
+    `met` is `spellsTheChord && isTheShape`, and all three cross because the two
+    halves fail for different reasons: the notes can spell the chord in the
+    wrong shape, or be the right shape and not spell the chord. `played` is what
+    `ChordIdentifier` makes of the notes on their own - the player's own answer,
+    before anything is said about what was wanted.
+
+    @param shapeKey  one of `drillSets()`' task shapes. Unlike every other
+                 input here it is **refused** rather than defaulted when it
+                 names no shape: "play a Gm11" has no honest answer on its own,
+                 so choosing a shape on the page's behalf would be the app
+                 inventing the exercise it then marks.
+    @param allowExtraExtensions  let tensions the symbol does not name count
+                 anyway - the chart's unwritten C13 under a written C7. One
+                 direction only: it never lets a chord with *less* in it pass.
+*/
+std::string drillAttempt (const char* symbol, const char* shapeKey, const char* midiNotesCsv,
+                          int allowExtraExtensions, int reachSemitones, int anchorNote);
+
+/** Voicings that would meet the task, best first - what "show me one" answers.
+
+    Searched rather than looked up, which is the difference that matters:
+    `idiomaticVoicings` has no 11th slot in any of its patterns, so it cannot
+    offer an Fm11 with an 11th in it, and half of what it does offer fails a
+    strict drill. These are filtered through the same rule the attempt is
+    marked by, so the app cannot hand over a voicing and then mark it wrong.
+
+    @param previousNotesCsv  the hand the player is coming from, when there is
+                 one. Ranks by how little the hand moves, per voice.
+
+    An empty `voicings` is a real answer - nothing in this reach, in this shape,
+    satisfies this chord - and on a task `drillSets()` offered it is a
+    disagreement worth reporting rather than an empty hint.
+*/
+std::string drillHints (const char* symbol, const char* shapeKey, const char* previousNotesCsv,
+                        int allowExtraExtensions, int reachSemitones, int anchorNote, int most);
 
 } // namespace jazz::api

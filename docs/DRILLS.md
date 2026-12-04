@@ -224,6 +224,68 @@ payoff arrives immediately regardless: a drill's *verdict* now follows the
 hand. `B♭ D F A` over Gm11 is a rootless left hand asked of a player who can
 span eleven semitones and the wrong shape asked of one who cannot.
 
+## A frame, not a third mode
+
+The drills are a second middle of the same page. `state.mode` is still
+`chords` or `solo` and both of those are about a chart — *what would you play
+over this bar*. A drill has no chart in it at all, so it is `state.frame`
+instead, and what that buys is that almost nothing about it is new: the top
+bar, the keyboard, the held notes, the sustain pedal, the computer keys, the
+engine funnel and the dock are the ones chord practice already uses. A drill
+attempt arrives through `analyseVoicing`, which branches once at its top, and
+*Show me one* is the dock's own button with the same meaning it always had.
+
+The switch sits on `.chart-bar`, the row above the chart, for the reason
+`CLAUDE.md` gives about that row: the top bar has no labelled control spare —
+measured at 38px of chart for one at 1024px — and this row exists either way.
+It **stays visible in the drill frame**, which is what makes one switch enough;
+a drill-only copy of it would be the second implementation of a screen the
+architecture forbids.
+
+**The row is only free if what you put in it is not the tallest thing there.**
+A `.mode-switch` at stock size is 29px against a row of 26, so the frame switch
+cost 3px of chart at *every* width until it was sized to fit inside the row.
+That is measured in `web/smoke-test.mjs` at 390, 900, 1024 and 1440, exactly as
+the two panels on the same row are, and it is now zero at all four.
+
+The head is **borrowed rather than hidden**: in the drill frame it names the
+drill set and how far through it you are, and the tune's own head is kept and
+handed back on the way out. Hiding it would have shortened the top bar, which
+is height the chart would then have to lose again on the way back.
+
+What is remembered: the reach, the looseness and which set was up — how the
+room is set up. What is not: where you got to in a set. That is work, and a set
+coming back open at chord nine of twelve would be the page remembering a
+session rather than a preference.
+
+## Three calls, and what each refuses
+
+`DrillApi.cpp` is the wire's fifth domain file. All three calls are stateless —
+a drill's task is in the question and its verdict is settled by the notes, so
+the solo take stays the one stateful corner of that API.
+
+- **`drillSets (reach)`** — the catalogue, with the tasks that hand can play.
+  Each set carries `outOfReach`, how many were dropped, so a shell can say why
+  a set looks short instead of quietly showing less; a set whose every task was
+  dropped still comes back, empty, because a menu wants to say *this is out of
+  reach* rather than show nothing.
+- **`drillAttempt (…)`** — one attempt. `met` is `spellsTheChord && isTheShape`
+  and all three cross, because the halves fail for different reasons.
+- **`drillHints (…)`** — what *Show me one* answers, searched rather than looked
+  up, filtered through the same `meets` the attempt is marked by.
+
+The reach is **clamped rather than refused**, which is the opposite of what
+`numberIn` does to a tick and right for the opposite reason: a tick of 900 is a
+message that did not mean what it says, and a reach is a preference with no
+wrong answer. Its floor is below any real hand, because clamping *upwards*
+would hand somebody tasks their hand cannot do — a floor of 7 had quietly made
+the honest "this set is out of reach" answer impossible to get, since 7 is also
+where the rootless ii-V-I becomes playable.
+
+The shape is the one input that **is** refused. "Play a Gm11" has no honest
+answer on its own, so choosing a shape on the page's behalf would be the app
+inventing the exercise it then marks.
+
 ## A related gap, written down rather than fixed
 
 `ChordIdentifier::identify()` takes a voicing and **nothing else**. It is the

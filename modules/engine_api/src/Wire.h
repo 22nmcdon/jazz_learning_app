@@ -27,6 +27,67 @@ namespace jazz::api::wire
 /*  Named one at a time rather than with `using namespace jazz::core`, which a
     header has no business doing to every file that includes it. */
 using jazz::core::FindingSeverity;
+using jazz::core::VoicingType;
+
+/** The voicing shape a key off the wire names, if it names one.
+
+    Here rather than in `VoicingApi.cpp` because chord practice and the drills
+    both take a shape from the page and neither may have its own spelling of
+    `"twohanded"` - two copies of this is how one shell starts drilling a
+    different shape from the one the player picked.
+
+    `std::nullopt` means **any shape**, which is what chord practice sends when
+    it is reading a chart rather than drilling. The two callers want opposite
+    things from that: `analyseVoicing` passes it straight to the analyser, and a
+    drill treats it as an error, because a drill that does not name a shape has
+    no honest verdict to give (`Drill.h` says why).
+
+    **This pair is a round trip, not a menu.** `spread` is in it because a
+    drill set sends the shape of every task it holds and the page sends that
+    same shape back, so the mapping has to be total over the shapes a task can
+    carry - but chord practice's picker offers five, and `spread` is not one of
+    them. `EngineApiTests.cpp` pins both halves through the public wire: every
+    key `drillSets()` writes is one `drillAttempt` accepts, and so is each of
+    the five the picker really sends.
+*/
+inline std::optional<VoicingType> practiseTypeFor (const char* key)
+{
+    const std::string name = key != nullptr ? key : "";
+
+    if (name == "shell")      return VoicingType::shell;
+    if (name == "root")       return VoicingType::rootPosition;
+    if (name == "rootless")   return VoicingType::rootlessLeftHand;
+    if (name == "twohanded")  return VoicingType::twoHandedRootless;
+    if (name == "solo")       return VoicingType::solo;
+    if (name == "spread")     return VoicingType::spread;
+
+    return std::nullopt;  // "any": read the chart, do not drill a shape
+}
+
+/** The key `practiseTypeFor` reads, written back out.
+
+    A drill set sends the shape of every task it holds, so the page has to be
+    able to send the same shape back on the attempt - and a page holding its
+    own table of five strings is the drift the engine's catalogues exist to
+    prevent.
+*/
+inline std::string practiseTypeKey (VoicingType type)
+{
+    switch (type)
+    {
+        case VoicingType::shell:             return "shell";
+        case VoicingType::rootPosition:      return "root";
+        case VoicingType::rootlessLeftHand:  return "rootless";
+        case VoicingType::twoHandedRootless: return "twohanded";
+        case VoicingType::solo:              return "solo";
+        case VoicingType::spread:            return "spread";
+
+        case VoicingType::unknown:
+        case VoicingType::singleNote:        break;
+    }
+
+    return "any";
+}
 
 inline std::string quoted (const std::string& text)
 {

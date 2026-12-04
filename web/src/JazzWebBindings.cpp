@@ -104,10 +104,10 @@ JAZZ_EXPORT const char* jazzVoicingFromShape (const char* symbol, const char* of
 }
 
 JAZZ_EXPORT const char* jazzAnalyseVoicing (const char* symbol, const char* midiNotesCsv,
-                                            const char* practiseStyle)
+                                            const char* practiseStyle, int allowExtraExtensions)
 {
     return hold (jazz::api::analyseVoicing (orEmpty (symbol), orEmpty (midiNotesCsv),
-                                            orEmpty (practiseStyle)));
+                                            orEmpty (practiseStyle), allowExtraExtensions));
 }
 
 JAZZ_EXPORT const char* jazzImportIRealPro (const char* text)
@@ -247,4 +247,30 @@ JAZZ_EXPORT const char* jazzPracticeReading (const char* history, int today)
 JAZZ_EXPORT const char* jazzTuneProgress (const char* progression, const char* history, int today)
 {
     return hold (jazz::api::tuneProgress (progression, history, today));
+}
+
+//==============================================================================
+// Drills. Three calls, no state - a drill's task is in the question and its
+// verdict is settled by the notes, so there is nothing here to arm.
+JAZZ_EXPORT const char* jazzDrillSets (int reachSemitones)
+{
+    return hold (jazz::api::drillSets (reachSemitones));
+}
+
+JAZZ_EXPORT const char* jazzDrillAttempt (const char* symbol, const char* shapeKey,
+                                          const char* midiNotesCsv, int allowExtraExtensions,
+                                          int reachSemitones, int anchorNote)
+{
+    return hold (jazz::api::drillAttempt (orEmpty (symbol), orEmpty (shapeKey),
+                                          orEmpty (midiNotesCsv), allowExtraExtensions,
+                                          reachSemitones, anchorNote));
+}
+
+JAZZ_EXPORT const char* jazzDrillHints (const char* symbol, const char* shapeKey,
+                                        const char* previousNotesCsv, int allowExtraExtensions,
+                                        int reachSemitones, int anchorNote, int most)
+{
+    return hold (jazz::api::drillHints (orEmpty (symbol), orEmpty (shapeKey),
+                                        orEmpty (previousNotesCsv), allowExtraExtensions,
+                                        reachSemitones, anchorNote, most));
 }

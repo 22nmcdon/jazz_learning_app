@@ -87,7 +87,8 @@ namespace
                                      text (4).c_str());
 
         if (name == "jazzAnalyseVoicing")
-            return api::analyseVoicing (text (0).c_str(), text (1).c_str(), text (2).c_str());
+            return api::analyseVoicing (text (0).c_str(), text (1).c_str(), text (2).c_str(),
+                                        number (3));
 
         if (name == "jazzExportIRealPro")
             return api::exportIRealPro (text (0).c_str(), text (1).c_str(),
@@ -143,6 +144,18 @@ namespace
 
         if (name == "jazzTuneProgress")
             return api::tuneProgress (text (0).c_str(), text (1).c_str(), number (2));
+
+        // Drills. Stateless too: the task is in the question.
+        if (name == "jazzDrillSets")
+            return api::drillSets (number (0));
+
+        if (name == "jazzDrillAttempt")
+            return api::drillAttempt (text (0).c_str(), text (1).c_str(), text (2).c_str(),
+                                      number (3), number (4), number (5));
+
+        if (name == "jazzDrillHints")
+            return api::drillHints (text (0).c_str(), text (1).c_str(), text (2).c_str(),
+                                    number (3), number (4), number (5), number (6));
 
         return "{\"ok\":false,\"error\":\"No engine call named "
                + name.toStdString() + "\"}";

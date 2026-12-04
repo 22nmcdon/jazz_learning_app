@@ -42,6 +42,17 @@ Three layers, as separate modules. Do not blur this boundary.
 - **There is one UI: `web/index.html`.** The JUCE component UI was removed. Don't
   reintroduce a second implementation of a screen — a visual change belongs in
   `web/index.html`.
+- **One page, two frames — and a frame is not a third mode.** `state.frame` is
+  `chart` or `drills`; `state.mode` is still `chords` or `solo` and both of its
+  values are about a chart. A drill has no chart in it at all, which is the
+  whole distinction: the top bar, the keyboard, the dock and the engine funnel
+  are the same instrument, and only the middle changes. The switch lives on
+  `.chart-bar`, which is free (see UI Conventions), and **stays visible in both
+  frames** so one switch is enough — a drill-only copy of it would be the
+  second implementation of a screen this rule forbids. Everything else goes
+  through what is already there: a drill attempt comes in through
+  `analyseVoicing`, and *Show me one* is the dock's own button with the same
+  meaning.
 - **Core Engine never includes JUCE GUI headers.** A reference to `juce::Component`
   etc. in that layer means the logic belongs one layer up.
 - **UI reads from Core Engine, never the reverse.**
@@ -59,9 +70,9 @@ Three layers, as separate modules. Do not blur this boundary.
 - Keeping Core Engine UI-agnostic keeps a future AUv3/VST3 target open. Don't
   couple engine logic to the standalone shell.
 
-**The wire is four files, one per question it answers** — `ChartApi.cpp`,
-`VoicingApi.cpp`, `CompingApi.cpp`, `SoloApi.cpp` — behind one unchanged public
-header. `src/Wire.h` holds only what **two callers in two different files**
+**The wire is five files, one per question it answers** — `ChartApi.cpp`,
+`VoicingApi.cpp`, `CompingApi.cpp`, `SoloApi.cpp`, `DrillApi.cpp` — behind one
+unchanged public header. `src/Wire.h` holds only what **two callers in two different files**
 need; a helper one domain uses stays in that domain's file, beside the call
 that wants it.
 
@@ -132,18 +143,21 @@ means CSS, not per-platform builds.
   row: at that width it covers the button that would otherwise close it.
   **The line to check before adding a section is about the machine versus about
   the music.**
-- **Five popovers, each one question asked where it applies.** *Practice*
+- **Six popovers, each one question asked where it applies.** *Practice*
   (`#menuPanel`, top bar) — the machine. *Take setup* (`#transportPanel`,
   transport strip) — this take. *Chart* (`#chartPanel`, left of the chart's row)
   — which tune. *Voicings* / *Scales* (`#readingPanel`, right of that row) —
   what the page is reading you against, under **one** button whose label follows
   the mode, because the two are never both on offer and a button that changed
   what it opened would be a trap. *The band* (`#bandPanel`, beside it) — who is
-  playing with you.
+  playing with you. *Drills* (`#drillPanel`, that row again, drill frame only)
+  — what we are drilling: which set, with what hand, how strictly. Your reach
+  is in there and not under *Practice* because that panel is about the machine
+  and a hand is not.
   **A panel is one question, and its button sits where that question is asked.**
   A new one names its question and says why the row it is on is the row it
   belongs to; something with no question of its own is a section of an existing
-  panel, not a sixth.
+  panel, not a seventh.
 - **The chart is justified into its zone, by `layOutChart()`.** Slack is given
   away in two goes: the **gaps between systems grow first**, capped at
   `MAX_EXTRA_GAP`, because slack spread through the chart reads as breathing
@@ -298,6 +312,17 @@ Behaviour is `README.md`'s job and the reasoning is each feature's doc. This is
 status plus the one rule a contributor must not break, so a session doesn't
 re-plan something finished or assume something unfinished is done.
 
+- **How literally the symbol is read is the player's choice, and the two
+  defaults differ on purpose.** `VoicingAnalyzer::Options::allowUnnamedTensions`
+  defaults to **on** and chord practice's checkbox ships **off**, which is not
+  an inconsistency: the page asks for the strict reading, and the engine cannot
+  default to it. Measured, a strict default breaks two things — the app's own
+  rootless shape for a Dm7 is 3-7-9 and the 9th is a tension `Dm7` does not
+  name, so `idiomaticVoicings` would fail its own analysis; and
+  `LineAnalyzer::chordSoFar` reads a block chord in a solo through the same
+  class, which this was never scoped to change. **A strict reading also filters
+  its own examples**, because suggesting what it would reject is the one thing
+  the app must never do.
 - **Reharmonization Assistant, Real-Time Chord/Voicing Analyzer** — done.
   **A substitution carries three classifications on three different axes**:
   `SubstitutionFamily` (what the bar dialog groups by), `ReharmPlanKind` (the
@@ -355,6 +380,28 @@ re-plan something finished or assume something unfinished is done.
   inverted. The page points at the next bar that says something **different**,
   not simply the next bar. `guideToneMotion` still answers it for two chord
   *symbols* and is untouched.
+- **Drills** — done: the chord-and-voicing frame, `Drill.h` in core,
+  `DrillApi.cpp` on the wire, `#drillSection` on the page. Read `docs/DRILLS.md`
+  before touching any of it. The rules: **a drill names the shape, and that is
+  why `shape` is not optional** — "play a Gm11" has no honest answer on its own,
+  because whether a voicing is good is not a fact about the voicing; the
+  accept/reject reads the **symbol**, never `idiomaticVoicings`' slot patterns,
+  which is what lets `B♭–F–C` over Gm11 pass and means the generator's blind
+  spots limit only what the app can *suggest*; **strictness is bounded by what
+  a shape can hold**, so the 5th is never required and the root only where the
+  shape puts one underneath; **one looseness setting covering both directions**
+  and it never lets a chord with *less* in it count; and **one rule, one copy**
+  — `meets` marks the attempt, filters the examples and answers `canBePlayed`,
+  so the app cannot set a task it would refuse to pass. Two invariants carry
+  it, in `DrillTests.cpp`: every example or hint offered passes the task it was
+  offered for, and every task in every set is satisfiable by the hand it names.
+- **A reach is a one-hand span, and the player states it.** `oneHandByDefault`
+  (a 9th) is one constant behind three fields — `VoicingAnalyzer::Options`, a
+  `DrillTask` and `VoicingSearch` — and it is what tells one hand from two in
+  `classify`. `Voicing.cpp`'s `twoHandedReach` is on the other side of that
+  line: a two-handed **layout width**, bounded by where the arms go, so it does
+  not move with it and changing that would change what the band plays. See
+  `docs/DRILLS.md`.
 - **The page's layout** — done; the reasoning is in UI Conventions above. The
   rolling bar brings itself into view, which nothing on this page did for
   anything before.

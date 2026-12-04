@@ -198,6 +198,38 @@ turned out to need is in `docs/SOLO_PRACTICE.md`.
 
 Small, verified, and none of them urgent.
 
+- **`ChordIdentifier::identify()` takes a voicing and nothing else.** It is the
+  one place in the app that genuinely faces the F9sus4-or-Fm11 ambiguity, and
+  it resolves it context-free — which is why it names the quartal voicing
+  `F C G B♭ E♭` an F9sus4. Whether that is an Fm11 or an F9sus4 depends on what
+  surrounds it: a C7 before makes it a sus almost always, a Gm11 before or a
+  B♭7alt after makes it minor, a C7alt before is genuinely ambiguous.
+
+  **Rules get first crack**: prefer the name that voice-leads best from the
+  previous chord, which is `voiceLeadingCost` and already written. It blocks
+  nothing today, because a drill always knows which chord it asked for and a
+  chart has the symbol on the stand — so function never has to be inferred.
+  The reasoning is in `docs/DRILLS.md`.
+
+- **No slot pattern in `idiomaticVoicings` has a place for an 11th.**
+  `grep eleventh` over the builder finds nothing, so it cannot offer an Fm11
+  with an 11th in it — measured, its 1,176 voicings for that chord collapse to
+  24 distinct shapes and none carries one. That limits what the app can
+  *suggest*, never what it accepts: the drill rule reads the symbol, and
+  `voicingsWithin` searches rather than looking up, which is how *Show me one*
+  in the drill frame does show you one. Adding a pattern would be a change to a
+  table the two `VoicingAnalyzerTests` invariants police, so it is a deliberate
+  piece of work rather than a line.
+
+- **Chord practice's reading does not know your reach.** The hand you set under
+  *Drills* reaches `VoicingAnalyzer::classify` through a `DrillTask`, so a
+  drill's "that is two hands" is about your hands — but `analyseVoicing` on the
+  wire has no reach argument, so the same verdict over a chart is still given
+  for the 9th the engine assumes. It is one more parameter on a call that has
+  just taken one, and the same feature-detection note applies. Left out
+  deliberately rather than missed: the reach was scoped to the drills, where it
+  also decides whether a task is set at all.
+
 - **A typed chord is at the mercy of the keyboard's rollover.** Many membrane
   and laptop keyboards cannot register arbitrary three- and four-key
   combinations - the matrix ghosts, and the hardware simply does not report

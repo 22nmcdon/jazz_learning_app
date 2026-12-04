@@ -1116,11 +1116,17 @@ namespace
 
 std::vector<Voicing> voicingsWithin (const ChordSymbol& chord, VoicingSearch search)
 {
+    return voicingsWithin (chord, std::move (search), {});
+}
+
+std::vector<Voicing> voicingsWithin (const ChordSymbol& chord, VoicingSearch search,
+                                     const std::function<bool (const Voicing&)>& alsoWanted)
+{
     std::vector<std::pair<int, Voicing>> kept;
 
     sweepVoicings (chord, search, [&] (Voicing voicing)
     {
-        if (searchAccepts (chord, voicing, search))
+        if (searchAccepts (chord, voicing, search) && (! alsoWanted || alsoWanted (voicing)))
             kept.push_back ({ searchCost (chord, voicing, search), std::move (voicing) });
 
         return true;

@@ -4577,6 +4577,145 @@ try {
     await reading.close();
   }
 
+  /*  Chord practice read strictly, which is the setting a chart cannot supply.
+
+      A chart's C7 very often means a C13, and reading it that way used to be
+      the only reading there was - so somebody practising the chord in front of
+      them was never told when they had played a different one. Both readings
+      are on offer now and the strict one is the default, so this drives both
+      and checks they differ in the one place that matters: the verdict.
+
+      Dm7 with the 9th on top - D3 F3 C4 E4 - is the standard rootless voicing
+      and a different chord from the symbol. On a page of its own, because it
+      leaves a setting changed. */
+  {
+    const reading = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+    await reading.goto(`${origin}/index.html`, { waitUntil: "load" });
+    await reading.waitForSelector("#engineStatus[data-state='ready']", { timeout: 60000 });
+    if (await reading.locator("#helpDialog[open]").count()) await reading.locator("#helpClose").click();
+
+    for (const note of [50, 53, 60, 64]) {
+      await reading.locator(`#keyboard .key[data-note="${note}"]`).click();
+    }
+
+    await reading.waitForFunction(
+      () => document.querySelectorAll('#keyboard .key[aria-pressed="true"]').length === 4,
+      null, { timeout: 10000 });
+
+    const strict = (await reading.locator("#verdict").textContent()).trim();
+
+    check(`the symbol is read as written by default (${strict})`,
+          /not Dm7 as written/.test(strict));
+
+    await reading.locator("#readingButton").click();
+    await reading.locator("#allowExtensions").check();
+    await reading.waitForFunction(
+      () => /reads as Dm7/.test(document.querySelector("#verdict").textContent),
+      null, { timeout: 10000 });
+
+    check(`and as a chart means it when that is asked for (${
+            (await reading.locator("#verdict").textContent()).trim()})`,
+          /reads as Dm7/.test(await reading.locator("#verdict").textContent()));
+
+    await reading.close();
+  }
+
+  /*  The drill frame: the app's other question, and the one with no chart in
+      it. On a page of its own because it leaves the chart frame.
+
+      What is checked here is the whole gesture rather than the markup: enter
+      the frame, be asked for a named chord in a named shape, ask for a hint,
+      and have the hint read back as met. That last step is the invariant the
+      engine's own tests make - every example a reading offers passes the task
+      it was offered for - driven end to end through the page and the real
+      wasm engine, which is the one place the two could disagree. */
+  {
+    const drills = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+    await drills.goto(`${origin}/index.html`, { waitUntil: "load" });
+    await drills.waitForSelector("#engineStatus[data-state='ready']", { timeout: 60000 });
+    if (await drills.locator("#helpDialog[open]").count()) await drills.locator("#helpClose").click();
+
+    /*  The switch is a labelled control on the chart's row, so it is held to
+        the same measured promise the two panels there are: that row exists
+        either way and is the same height whatever is in it, so this costs the
+        chart nothing. Measured at the widths the top bar's wrap changes at. */
+    for (const width of [390, 900, 1024, 1440]) {
+      await drills.setViewportSize({ width, height: 800 });
+
+      const cost = await drills.evaluate(() => {
+        const row = () => Math.round(document.querySelector(".chart-bar").getBoundingClientRect().height);
+        const frame = document.querySelector(".frame-switch");
+        const withIt = row();
+
+        frame.style.display = "none";
+        const without = row();
+
+        frame.style.display = "";
+        return withIt - without;
+      });
+
+      check(`the frame switch costs the chart nothing at ${width}px (${cost}px)`, cost === 0);
+    }
+
+    await drills.setViewportSize({ width: 1100, height: 800 });
+
+    const head = await drills.locator("#sheetTitle").textContent();
+
+    await drills.locator("#frameDrills").click();
+    await drills.waitForFunction(
+      () => !document.querySelector("#drillSection").hidden
+            && /^Play \S+ as a /.test(document.querySelector("#drillAsk").textContent),
+      null, { timeout: 15000 });
+
+    const ask = (await drills.locator("#drillAsk").textContent()).trim();
+
+    check(`the drills ask for a chord in a shape (${ask})`, /^Play \S+ as a .+\.$/.test(ask));
+    check("the chart is not in the drill frame",
+          await drills.locator("#chartSheet").isHidden());
+    check("the chart's own menu is not either",
+          await drills.locator("#chartWrap").isHidden());
+    check(`the head names the drill set (${await drills.locator("#sheetStyle").textContent()})`,
+          (await drills.locator("#sheetStyle").textContent()).trim() === "Drills");
+
+    //  Show me one - the dock's own button, which means the same thing here.
+    await drills.locator("#showVoicing").click();
+    await drills.waitForFunction(
+      () => !document.querySelector("#drillRead").hidden, null, { timeout: 15000 });
+
+    const hint = (await drills.locator("#drillHintText").textContent()).trim();
+    const met = await drills.evaluate(
+      () => document.querySelector("#drillVerdict").classList.contains("met"));
+
+    check(`a hint is offered (${hint})`, /^Try \S/.test(hint));
+    check(`the hint passes the drill it was offered for (${
+            (await drills.locator("#drillVerdict").textContent()).trim()})`, met);
+
+    //  Next means a different chord, and the hand that answered the last one
+    //  is not an answer to this one. The text is read *before* the click, or
+    //  the thing being waited for is the value already there.
+    const before = await drills.locator("#drillProgress").textContent();
+
+    await drills.locator("#drillNext").click();
+    await drills.waitForFunction(
+      (was) => document.querySelector("#drillProgress").textContent !== was,
+      before, { timeout: 10000 });
+
+    check("the next task clears the keys",
+          await drills.evaluate(() => document.querySelectorAll(".key[aria-pressed=\"true\"]").length === 0));
+
+    //  And back: a frame is somewhere you go and come back from.
+    await drills.locator("#frameChart").click();
+    await drills.waitForFunction(
+      () => !document.querySelector("#chartSheet").hidden, null, { timeout: 10000 });
+
+    check(`the chart's head comes back (${await drills.locator("#sheetTitle").textContent()})`,
+          (await drills.locator("#sheetTitle").textContent()) === head);
+    check("and the chart with it",
+          (await drills.locator("#systems .bar").count()) > 0);
+
+    await drills.close();
+  }
+
   /*  A bar carrying two chords, which the page now sends whole: `| C6 A7 |` is
       the last bar of a thousand standards, and a take told only `C6` reads the
       notes from beat three on against the wrong chord.

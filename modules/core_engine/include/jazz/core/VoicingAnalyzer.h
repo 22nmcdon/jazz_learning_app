@@ -62,6 +62,38 @@ public:
         /** Include example voicings when the played one can be improved. */
         bool includeExamples { true };
 
+        /** Let a tension the symbol does not name count as good colour.
+
+            A chart's C7 very often means a C13, and reading it that way was
+            the only reading there was - so somebody practising the chord in
+            front of them was never told when they had played a different one.
+            Both readings are useful, they are not the same question, and the
+            player is the one who knows which they are asking.
+
+            One direction only, as in a drill: turning it off never lets a
+            voicing with *less* in it pass. A note outside the chord's scale is
+            a problem in either setting, and a missing guide tone is missing in
+            either.
+
+            **On by default, and the default is not the page's.** Chord
+            practice ships the checkbox unticked, so a player reading a chart
+            gets the strict reading - that is what was asked for. But the
+            default *here* has to stay permissive, for two measured reasons:
+
+            - `idiomaticVoicings`' own rootless shape for a Dm7 is 3-7-9, and
+              the 9th is a tension `Dm7` does not name. A strict default makes
+              the app's own suggestions fail its own analysis, which is the
+              "hands you a voicing and then marks it wrong" failure the
+              invariant in `VoicingAnalyzerTests` exists to prevent.
+            - `LineAnalyzer::chordSoFar` reads a block chord inside a solo
+              through this class. A strict default would quietly change solo
+              practice too, and this was scoped to chord practice.
+
+            So the strictness is the caller's to ask for, and `analyseVoicing`
+            on the wire is where the player's choice arrives.
+        */
+        bool allowUnnamedTensions { true };
+
         /** How far the player's hand stretches, in semitones.
 
             A 9th by default, which is what every judgment here assumed before

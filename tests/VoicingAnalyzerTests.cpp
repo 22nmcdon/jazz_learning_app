@@ -997,3 +997,81 @@ TEST ("asking whether one exists is not asking whether one is near the top")
     //  And it says no when it means no, rather than only ever yes.
     CHECK (! anyVoicingWithin (fm11, capped, [] (const Voicing&) { return false; }));
 }
+
+//==============================================================================
+TEST ("and reads the same note as not in the symbol when asked to")
+{
+    /*  The other half of "accepts an unnamed tension as good colour", and the
+        same notes: Dm7 with the 9th on top. Both readings are useful and they
+        are not the same question - a chart's C7 very often means a C13, and
+        somebody practising the chord in front of them wants to be told when
+        they played a different one.
+
+        A **suggestion** rather than a problem, which is the honest severity:
+        the note is in the scale and sounds fine, and what is wrong with it is
+        only that the symbol does not name it. `matchesChord` is what carries
+        the verdict.
+    */
+    VoicingAnalyzer::Options strictly;
+    strictly.allowUnnamedTensions = false;
+
+    const auto notes = Voicing::fromNotes ({ 50, 53, 60, 64 });
+    const auto dm7 = chordFrom ("Dm7");
+
+    const auto loose = VoicingAnalyzer().analyse (notes, dm7);
+    const auto strict = VoicingAnalyzer (strictly).analyse (notes, dm7);
+
+    CHECK (loose.matchesChord);
+    CHECK (! strict.matchesChord);
+    CHECK (mentions (strict, "does not name"));
+
+    //  One direction only: a voicing with *less* in it does not pass either
+    //  way, and a note outside the chord's scale is a problem in both.
+    const auto thin = Voicing::fromNotes ({ 50, 57 });   // D and A: no 3rd, no 7th
+    CHECK (! VoicingAnalyzer().analyse (thin, dm7).matchesChord);
+    CHECK (! VoicingAnalyzer (strictly).analyse (thin, dm7).matchesChord);
+}
+
+TEST ("a strict reading never suggests a voicing it would reject")
+{
+    /*  The "hands you a voicing and then marks it wrong" guard, for the
+        setting that makes it reachable. The generator's base rootless shape is
+        3-7-9 and a `Dm7` does not name the 9th, so reading strictly while
+        offering those would be the app contradicting itself on the same
+        screen. Every example a strict analysis offers is run back through a
+        strict analysis.
+
+        It is the drill's invariant, asked of chord practice - and it failed
+        before the examples were filtered, which is how it proved itself.
+    */
+    VoicingAnalyzer::Options strictly;
+    strictly.allowUnnamedTensions = false;
+
+    const char* symbols[] = { "Dm7", "G7", "Cmaj7", "C6", "Gm11", "G7alt", "Cm7b5" };
+    auto offered = 0;
+
+    for (const auto* symbol : symbols)
+    {
+        const auto chord = chordFrom (symbol);
+
+        for (auto shape : { VoicingType::rootlessLeftHand, VoicingType::rootPosition,
+                            VoicingType::twoHandedRootless })
+        {
+            auto options = strictly;
+            options.practiseType = shape;
+
+            //  One note, so the reading is poor enough to offer examples.
+            const auto analysis = VoicingAnalyzer (options).analyse (
+                                      Voicing::fromNotes ({ 60 }), chord);
+
+            for (const auto& example : analysis.examples)
+            {
+                ++offered;
+                CHECK (VoicingAnalyzer (options).analyse (example, chord).matchesChord);
+            }
+        }
+    }
+
+    //  And it was not vacuous.
+    CHECK (offered > 0);
+}

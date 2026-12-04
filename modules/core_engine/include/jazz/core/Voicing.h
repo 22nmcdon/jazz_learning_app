@@ -273,6 +273,18 @@ struct VoicingSearch
 */
 std::vector<Voicing> voicingsWithin (const ChordSymbol& chord, VoicingSearch search);
 
+/** The same, of the voicings that also satisfy @p alsoWanted.
+
+    The predicate is applied **before** the cap rather than by the caller
+    afterwards, which is the whole reason it is here: `most` counts what comes
+    back, so filtering a capped list can hand back nothing while a perfectly
+    good answer sat one rank below the cut. A drill's hint is exactly that
+    case - it wants the best few voicings that pass its own rule, not the few
+    that pass it out of the twelve the search liked best.
+*/
+std::vector<Voicing> voicingsWithin (const ChordSymbol& chord, VoicingSearch search,
+                                     const std::function<bool (const Voicing&)>& alsoWanted);
+
 /** How many distinct shapes the search accepts, without building the list.
 
     For measuring the funnel - how far each quality bar actually prunes - which

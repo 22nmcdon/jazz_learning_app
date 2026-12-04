@@ -194,7 +194,7 @@ namespace
             || shape == VoicingType::spread;
     }
 
-    /** The search a task's own terms describe. */
+    /** The search a task's own terms describe, quality bars and all. */
     VoicingSearch searchFor (const DrillTask& task)
     {
         VoicingSearch search;
@@ -210,14 +210,6 @@ namespace
             keyboard, which would be a longer sweep for the same answer. */
         search.lowestNote = task.anchorNote;
         search.highestNote = task.anchorNote + (search.twoHands ? 36 : 24);
-
-        /*  The quality bars down: see `canBePlayed`'s comment. What stays on is
-            everything the sweep treats as a fact - every note belongs to the
-            chord, the guide tones sound, it fits the hands, nothing muddy low
-            down. */
-        search.avoidDoublings = false;
-        search.avoidWideGaps = false;
-        search.guideToneAtTheBottom = false;
 
         return search;
     }
@@ -373,8 +365,30 @@ DrillReading readDrill (const DrillTask& task, const Voicing& played)
 
 bool canBePlayed (const DrillTask& task)
 {
-    return anyVoicingWithin (task.chord, searchFor (task),
+    auto search = searchFor (task);
+
+    /*  **The quality bars come down for this question and only this one.**
+        "Nothing pretty fits" and "nothing fits" are different answers, and
+        only the second should hide an exercise. What stays on is everything
+        the sweep treats as a fact - every note belongs to the chord, the guide
+        tones sound, it fits the hands, nothing muddy low down. */
+    search.avoidDoublings = false;
+    search.avoidWideGaps = false;
+    search.guideToneAtTheBottom = false;
+
+    return anyVoicingWithin (task.chord, search,
                              [&] (const Voicing& voicing) { return meets (task, voicing); });
+}
+
+std::vector<Voicing> drillExamples (const DrillTask& task, int most,
+                                    const std::vector<int>& previousNotes)
+{
+    auto search = searchFor (task);
+    search.most = most;
+    search.previousNotes = previousNotes;
+
+    return voicingsWithin (task.chord, search,
+                           [&] (const Voicing& voicing) { return meets (task, voicing); });
 }
 
 namespace

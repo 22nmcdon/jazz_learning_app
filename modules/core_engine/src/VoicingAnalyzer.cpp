@@ -136,6 +136,7 @@ VoicingAnalysis VoicingAnalyzer::analyse (const Voicing& voicing, const ChordSym
     auto missingGuideTone = false;
     auto hasOutsideNote = false;
     auto hasClash = false;
+    auto hasUnnamedTension = false;
 
     // --- tones the symbol asks for that are not in the voicing ---------------
     for (const auto& tone : chord.essentialTones())
@@ -222,11 +223,33 @@ VoicingAnalysis VoicingAnalyzer::analyse (const Voicing& voicing, const ChordSym
                                                + ") sits a semitone above a chord tone - it clashes when held.",
                                            { note } });
         }
-        else
+        else if (options.allowUnnamedTensions)
         {
             // An unnamed tension that fits the scale is colour, not an error.
             analysis.findings.push_back ({ FindingSeverity::good,
                                            midiNoteName (note) + " adds the " + label + " - good colour.",
+                                           { note } });
+        }
+        else
+        {
+            /*  The same note, read against the symbol as written.
+
+                A chart's C7 very often means a C13, so this used to be the
+                only reading there was - and it meant that somebody practising
+                the chord in front of them was never told when they had played
+                a different one. Both readings are useful and they are not the
+                same question, so the player picks (`allowUnnamedTensions`).
+
+                A **suggestion** rather than a problem, which is the honest
+                severity: the note is in the scale and sounds fine, and what is
+                wrong is only that it is not what the symbol says. It is the
+                strict half of `matchesChord` that carries the verdict. */
+            hasUnnamedTension = true;
+            score -= 10;
+            analysis.findings.push_back ({ FindingSeverity::suggestion,
+                                           midiNoteName (note) + " adds the " + label
+                                               + ", which " + chord.toString()
+                                               + " does not name.",
                                            { note } });
         }
     }
@@ -327,7 +350,8 @@ VoicingAnalysis VoicingAnalyzer::analyse (const Voicing& voicing, const ChordSym
                       [] (const VoicingFinding& a, const VoicingFinding& b)
                       { return static_cast<int> (a.severity) > static_cast<int> (b.severity); });
 
-    analysis.matchesChord = ! missingGuideTone && ! hasOutsideNote && ! hasClash;
+    analysis.matchesChord = ! missingGuideTone && ! hasOutsideNote && ! hasClash
+                         && ! hasUnnamedTension;
     analysis.score = std::clamp (score, 0, 100);
 
     if (analysis.type == VoicingType::singleNote)
@@ -340,6 +364,9 @@ VoicingAnalysis VoicingAnalyzer::analyse (const Voicing& voicing, const ChordSym
                            + voicingTypeName (analysis.type) + ".";
     else if (missingGuideTone)
         analysis.summary = "Close, but this does not yet say " + chord.toString() + ".";
+    else if (hasUnnamedTension && ! hasOutsideNote && ! hasClash)
+        analysis.summary = "That works, but it is not " + chord.toString()
+                           + " as written - there is more in it than the symbol says.";
     else
         analysis.summary = "Recognisable as " + chord.toString() + ", with notes to clean up.";
 
@@ -354,6 +381,35 @@ VoicingAnalysis VoicingAnalyzer::analyse (const Voicing& voicing, const ChordSym
                           ? voicing.lowestNote() : natural;
 
         analysis.examples = idiomaticVoicings (chord, wanted, anchor);
+
+        /*  **A strict reading must not suggest what it would reject.** The
+            generator's base rootless shape is 3-7-9, and the 9th is a tension
+            a `Dm7` does not name - so reading strictly while offering those
+            would hand the player a voicing and then mark it wrong, which is
+            the one thing this must never do. Filtered here rather than in the
+            generator, because the generator is right: 3-7-9 is how a pianist
+            voices a Dm7 on a chart. It is the *question* that narrowed.
+
+            Nothing surviving is the honest answer, and the shell says nothing
+            rather than something: there is no stock voicing of this chord, in
+            this shape, with only the notes the symbol names. */
+        if (! options.allowUnnamedTensions)
+        {
+            std::vector<Voicing> named;
+
+            for (auto& example : analysis.examples)
+            {
+                auto everyNoteNamed = true;
+
+                for (const auto pitchClass : example.pitchClasses())
+                    everyNoteNamed = everyNoteNamed && chord.containsPitchClass (pitchClass);
+
+                if (everyNoteNamed)
+                    named.push_back (std::move (example));
+            }
+
+            analysis.examples = std::move (named);
+        }
 
         for (const auto& example : analysis.examples)
             analysis.suggestions.push_back ("Try: " + example.describe());
