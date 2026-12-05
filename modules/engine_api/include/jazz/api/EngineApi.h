@@ -502,4 +502,34 @@ std::string drillHints (const char* symbol, const char* shapeKey, const char* pr
 */
 std::string drillTransitions (const char* fromSymbol, const char* toSymbol, const char* styleKey);
 
+/** What the player put in the gap, named - as JSON.
+
+    The marking half, and it is a **naming rather than a score**: a number needs
+    a standard the player chose, and a style key is a filter on a vocabulary
+    rather than a standard that states anything measurable. `saysTheChord` is
+    the precedent, and the docs already say that is not a pass mark.
+
+    @param playedSequence  the voicings put between the two chords, as flat
+                 text - pipes between chords, commas within one:
+                 `"58,62,65|60,64,67"`. Empty is a real answer rather than an
+                 error, because *go straight there* is a device. **Which notes
+                 belong to which chord is decided before this call**: segmenting
+                 a performance is a judgement about *when*, and the engine has
+                 no clock.
+
+    `couldBe` is a **list and may hold several**, which is the point rather than
+    a convenience. Some collisions cannot be resolved from the notes at all -
+    the 3rd and b7 of the dominant a fifth above the target are the same two
+    pitch classes as those of the dominant a semitone above it, for every
+    target - so `named` is false and `dominantArrived` is what a shell may say
+    instead. Picking one would be guessing, which is what `docs/HANDOFF.md`
+    records `recogniseSubstitution` doing today.
+
+    `nearMiss` is filled **only** when `couldBe` is empty. A voicing a semitone
+    from one device is often exactly another device, so offering a near miss
+    beside a match would correct a player who chose differently and correctly.
+*/
+std::string drillTransitionAttempt (const char* fromSymbol, const char* toSymbol,
+                                    const char* styleKey, const char* playedSequence);
+
 } // namespace jazz::api

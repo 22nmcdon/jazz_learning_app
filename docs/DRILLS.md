@@ -391,22 +391,68 @@ only, so the narrow structural claim is encoded and gospel pedagogy's much
 broader *"altered dominants resolve to minor chords"* is not, since altered
 dominants into major tonics are everywhere in bebop.
 
-### What it does not do, and why that is the design
+### Marking it: a naming, never a score
 
-**Nothing is marked.** The set shows the answers; it says nothing about what
-you played. Two reasons, and neither is effort. Reading a transition needs a
-reader of **sequences** — three successive voicings — where `analyseVoicing`
-reads one attack. And part three of the research establishes that the
-commonest device cannot be named from a rootless voicing at all: the 3rd and
-♭7 of the dominant a fifth above a target are the same two pitch classes as
-those of the dominant a semitone above it, **for every target**, so the target
-chord can never tell a V from its tritone sub. Checked over all twelve. A drill
-that guessed would be wrong about the device a player is most likely to have
-used.
+`recogniseTransition` names what was played in the gap, and three things about
+it are rules rather than choices.
+
+**It returns every survivor and never one.** Part three of the research proves
+the collision is unavoidable: the 3rd and ♭7 of the dominant a fifth above a
+target are the same two pitch classes as those of the dominant a semitone above
+it, **for every target**. Checked over all twelve. So `F B` into `Cmaj7` is the
+V and its tritone substitute at once, and nothing about the target separates
+them. What the app says then is the **function** — *a dominant into Cmaj7* —
+and it lists what it cannot choose between. That is the one claim part three
+licenses: *"your tool can name the function with confidence… it can name the
+device only if a bass note was played."*
+
+That function is a function and **not a family**, which cost a wrong test to
+find out: the secondary dominant is tagged `dominantFunction` and the chromatic
+approach dominant `passingChord`, so a shared-family test is false exactly where
+the claim is most useful. `allLeadWithADominant` is derived from the inserts'
+qualities instead, and a diminished seventh counts, because a rootless dominant
+with a ♭9 is what it is.
+
+**There is no number, and that is an existing invariant applied rather than a
+new decision.** A number needs a standard the player chose; a style key is a
+filter on a vocabulary and states nothing measurable, unlike a
+`CompStyleDefinition` and its slots. So this is the same kind of thing as
+`saysTheChord`, which is not a pass mark either. A test asserts the wire carries
+no `score` and no `fit`.
+
+**A near miss is offered only when nothing matched.** Part three supplied the
+counterexample against its own rule: a voicing a semitone from one device is
+often exactly another device — `G7` moved up a semitone is `A♭7`, a valid
+tritone substitute of `D7`. Calling that "nearly right" would correct a player
+who chose differently and correctly, which is the failure these invariants exist
+to prevent. The guard is in `recogniseTransition` and asserted both ways.
+
+### Segmenting it, without a clock
+
+A transition is several chords and `analyseVoicing` reads one attack, so
+something has to decide where one chord ended. Two findings made that much
+cheaper than expected.
+
+**Seven of the ten devices insert a single chord**, and for those the voicing
+under the hands *is* the gap. The common case needs no segmentation at all.
+
+**And the drill frame has no clock on purpose.** `applyFrame` stops the
+transport and hides the strip on the way in, because *a drill is one question
+with nothing counting* — so "do it In time and let the bars segment it" is not
+available here, and reversing that would be reversing a decision whose reason
+still holds: a pair is not a chart to roll through. A two-chord answer is
+committed with a **press** (*Add this one and play another*) rather than a gap
+heuristic, which is exact instead of tunable and works for every input — the
+on-screen keys latch rather than releasing, so there is no release to read there
+at all.
+
+Either way the engine never learns any of it. It receives the voicings in order
+as data, because segmenting a performance is a judgement about *when* and the
+engine has no clock and must never get one.
 
 **The reach and the strictness are hidden for a pair**, because neither reaches
-the engine on this call. A control that does nothing is worse than one that is
-missing.
+the engine on either transition call. A control that does nothing is worse than
+one that is missing.
 
 **`TransitionSet` is a different type from `DrillTask`**, which is the same
 call `readLinePlacement` made: four of `DrillTask`'s six fields would be dead

@@ -1,5 +1,7 @@
 #include "jazz/core/Transitions.h"
 
+#include "jazz/core/VoicingAnalyzer.h"
+
 #include <algorithm>
 
 namespace jazz::core
@@ -357,6 +359,105 @@ std::vector<Transition> transitionsBetween (const ChordSymbol& from, const Chord
 
 namespace
 {
+    /*  **One reader of "do these notes say this chord", and it is not here.**
+        `VoicingAnalyzer` answers it everywhere else in the app, so recognition
+        asks it rather than comparing pitch-class sets itself - otherwise a
+        chord that counts in a drill could fail to count in a transition, which
+        is the same class of bug as the app teaching a figure and then marking
+        a player for playing it.
+
+        Read permissively, which is the engine's own default and the right
+        reading for recognition: somebody voicing G7 with a 9th in it has still
+        played G7, and a strict reading would refuse the voicings players
+        actually use. `includeExamples` is off because only the verdict matters.
+    */
+    bool saysTheChord (const Voicing& voicing, const ChordSymbol& chord)
+    {
+        VoicingAnalyzer::Options options;
+        options.includeExamples = false;
+
+        return VoicingAnalyzer { options }.analyse (voicing, chord).matchesChord;
+    }
+
+    /** The pitch classes a voicing sounds, each once, ascending. */
+    std::vector<int> pitchClassesOf (const Voicing& voicing)
+    {
+        std::vector<int> classes;
+
+        for (const auto note : voicing.midiNotes)
+        {
+            const auto pitch = static_cast<int> (toPitchClass (note));
+
+            if (std::find (classes.begin(), classes.end(), pitch) == classes.end())
+                classes.push_back (pitch);
+        }
+
+        std::sort (classes.begin(), classes.end());
+
+        return classes;
+    }
+
+    /*  How far one voicing is from spelling a chord, as the smallest edit that
+        would get it there - and **only ever consulted when nothing matched**,
+        per the rule on `TransitionReading::nearMiss`.
+
+        Deliberately a short list of cases rather than a general edit distance:
+        the point is to produce the sentence a teacher would say, and "your bass
+        is a step high" is useful where "distance 2" is not.
+    */
+    std::string missedBy (const Voicing& voicing, const ChordSymbol& chord)
+    {
+        const auto played = pitchClassesOf (voicing);
+        const auto wanted = [&chord]
+        {
+            std::vector<int> classes;
+
+            for (auto pitch = 0; pitch < 12; ++pitch)
+                if ((chord.pitchClassMask() & (1u << pitch)) != 0)
+                    classes.push_back (pitch);
+
+            return classes;
+        }();
+
+        std::vector<int> extra;
+        std::vector<int> missing;
+
+        for (const auto pitch : played)
+            if (std::find (wanted.begin(), wanted.end(), pitch) == wanted.end())
+                extra.push_back (pitch);
+
+        for (const auto pitch : wanted)
+            if (std::find (played.begin(), played.end(), pitch) == played.end())
+                missing.push_back (pitch);
+
+        /*  Right notes, wrong note underneath. Reported first because the bass
+            is what resolves most collisions, and because it is the one case
+            where the player has the chord and not the voicing. */
+        if (extra.empty() && missing.empty())
+            return "the right notes for " + chord.toString()
+                 + ", but not with that note underneath";
+
+        //  One note out of place, which is the commonest real slip.
+        if (extra.size() == 1 && missing.size() == 1)
+        {
+            const auto gap = std::min (((extra.front() - missing.front()) + 12) % 12,
+                                       ((missing.front() - extra.front()) + 12) % 12);
+
+            if (gap == 1)
+                return "one note a semitone off " + chord.toString();
+
+            return "one note away from " + chord.toString();
+        }
+
+        if (extra.empty() && missing.size() == 1)
+            return "one note short of " + chord.toString();
+
+        if (missing.empty() && extra.size() == 1)
+            return "one note more than " + chord.toString();
+
+        return "";
+    }
+
     /*  A pair from two symbols. A symbol in this file that will not parse is a
         typo here rather than anything a caller did, so it comes out as a pair
         of the chord it could read - and the test that every pair's chords
@@ -374,6 +475,89 @@ namespace
 
         return task;
     }
+}
+
+TransitionReading recogniseTransition (const ChordSymbol& from, const ChordSymbol& to,
+                                       const std::vector<Voicing>& played,
+                                       std::optional<ReharmStyle> style)
+{
+    TransitionReading reading;
+
+    const auto candidates = transitionsBetween (from, to, style);
+
+    for (const auto& candidate : candidates)
+    {
+        if (candidate.inserts.size() != played.size())
+            continue;
+
+        auto spellsAll = true;
+
+        for (std::size_t i = 0; i < played.size(); ++i)
+            if (! saysTheChord (played[i], candidate.inserts[i]))
+                spellsAll = false;
+
+        if (spellsAll)
+            reading.couldBe.push_back (candidate);
+    }
+
+    /*  **Every survivor, and the function when they all share one.** Two
+        devices spelling the same notes is the normal case rather than the
+        exception - a rootless shell is the V and its tritone substitute at once
+        - so what a shell can say with certainty is that a dominant arrived,
+        never which one.
+    */
+    if (! reading.couldBe.empty())
+    {
+        reading.allLeadWithADominant =
+            std::all_of (reading.couldBe.begin(), reading.couldBe.end(),
+                         [] (const Transition& transition)
+                         {
+                             if (transition.inserts.empty())
+                                 return false;
+
+                             const auto quality = transition.inserts.back().quality();
+
+                             /*  A diminished seventh counts: it is a rootless
+                                 dominant with a flat 9th, which is why
+                                 `diminishedRelationTo` calls its first case the
+                                 dominant family. A suspended chord counts only
+                                 with a flat 7th under it, the same test
+                                 `Reharmonizer.cpp`'s own `isDominant` makes. */
+                             return quality == ChordQuality::dominant
+                                 || quality == ChordQuality::diminished
+                                 || (quality == ChordQuality::suspended
+                                     && transition.inserts.back().seventh() == SeventhType::minor);
+                         });
+
+        return reading;
+    }
+
+    /*  Nothing matched, so and only so, look for what was nearly right. The
+        guard is the rule rather than an optimisation - see the field's comment,
+        and the counterexample behind it.
+
+        Only single-chord devices are compared, because "one note off, in the
+        second of two chords" is a sentence nobody wants and the shell has the
+        sequence if it ever does.
+    */
+    if (played.size() == 1)
+    {
+        for (const auto& candidate : candidates)
+        {
+            if (candidate.inserts.size() != 1)
+                continue;
+
+            const auto missed = missedBy (played.front(), candidate.inserts.front());
+
+            if (! missed.empty())
+            {
+                reading.nearMiss = candidate.name + " - " + missed;
+                break;
+            }
+        }
+    }
+
+    return reading;
 }
 
 const std::vector<TransitionSet>& transitionSets()

@@ -36,6 +36,71 @@ std::string voicingJson (const Voicing& voicing)
          + ",\"describe\":" + quoted (voicing.describe()) + "}";
 }
 
+/** One transition, as both calls that answer with devices write it.
+
+    Local rather than in `Wire.h` for the reason that file states: only what two
+    callers in **two different files** goes there, and both of these live here.
+*/
+std::string transitionJson (const core::Transition& transition)
+{
+    return "{\"name\":" + quoted (transition.name)
+         + ",\"inserts\":"
+         + jsonArray (transition.inserts, [] (const ChordSymbol& chord)
+           {
+               return quoted (chord.toString());
+           })
+         /*  Written out as well as listed, because the dock shows the whole
+             move as one line and a shell joining an array is a shell with an
+             opinion about the separator. */
+         + ",\"insertText\":" + quoted (transition.insertText())
+         + ",\"count\":" + std::to_string (transition.inserts.size())
+         + ",\"explanation\":" + quoted (transition.explanation)
+         + ",\"family\":" + quoted (core::familyName (transition.family))
+         + ",\"difficulty\":" + quoted (core::difficultyName (transition.difficulty))
+         + ",\"style\":" + quoted (core::styleName (transition.style))
+         + ",\"travel\":" + std::to_string (transition.voiceLeadingCost)
+         + "}";
+}
+
+/** The voicings a player put in the gap, as flat text: "60,64,67|58,62,65".
+
+    Pipes between chords and commas within one, because the engine has no JSON
+    reader and must not grow one - the rule a comping style's description
+    already follows. An empty string is **not** an error: no chords in the gap
+    is what *go straight there* looks like, and it is a real answer.
+
+    Which notes belong to which chord is settled before this point. Segmenting
+    a performance is a judgement about *when*, and the engine has no clock - so
+    the shell decides and sends the result as data.
+*/
+std::vector<Voicing> parseVoicingSequence (const std::string& text)
+{
+    std::vector<Voicing> played;
+    std::size_t at = 0;
+
+    while (at <= text.size())
+    {
+        const auto end = text.find ('|', at);
+        const auto chunk = text.substr (at, end == std::string::npos ? std::string::npos
+                                                                     : end - at);
+
+        /*  A trailing or doubled pipe is dropped rather than refused: it comes
+            from a shell joining a list, and an empty slot is a slot nobody
+            played rather than a message that did not mean what it says. */
+        const auto notes = parseNoteList (chunk);
+
+        if (! notes.empty())
+            played.push_back (Voicing::fromNotes (notes));
+
+        if (end == std::string::npos)
+            break;
+
+        at = end + 1;
+    }
+
+    return played;
+}
+
 /** A reach off the wire, made usable.
 
     Zero or less means "the hand the engine assumes", which is what a shell
@@ -278,27 +343,47 @@ std::string drillTransitions (const char* fromSymbol, const char* toSymbol, cons
     return hold ("{\"ok\":true,\"from\":" + quoted (from->toString())
                  + ",\"to\":" + quoted (to->toString())
                  + ",\"transitions\":"
-                 + jsonArray (transitions, [] (const core::Transition& transition)
-                   {
-                       return "{\"name\":" + quoted (transition.name)
-                            + ",\"inserts\":"
-                            + jsonArray (transition.inserts, [] (const ChordSymbol& chord)
-                              {
-                                  return quoted (chord.toString());
-                              })
-                            /*  Written out as well as listed, because the dock
-                                shows the whole move as one line and a shell
-                                joining an array is a shell with an opinion
-                                about the separator. */
-                            + ",\"insertText\":" + quoted (transition.insertText())
-                            + ",\"count\":" + std::to_string (transition.inserts.size())
-                            + ",\"explanation\":" + quoted (transition.explanation)
-                            + ",\"family\":" + quoted (core::familyName (transition.family))
-                            + ",\"difficulty\":" + quoted (core::difficultyName (transition.difficulty))
-                            + ",\"style\":" + quoted (core::styleName (transition.style))
-                            + ",\"travel\":" + std::to_string (transition.voiceLeadingCost)
-                            + "}";
-                   }) + "}");
+                 + jsonArray (transitions, transitionJson) + "}");
+}
+
+std::string drillTransitionAttempt (const char* fromSymbol, const char* toSymbol,
+                                    const char* styleKey, const char* playedSequence)
+{
+    const auto from = ChordSymbol::parse (fromSymbol != nullptr ? fromSymbol : "");
+    const auto to = ChordSymbol::parse (toSymbol != nullptr ? toSymbol : "");
+
+    if (! from.has_value())
+        return hold (jsonError (std::string ("Not a chord symbol: ")
+                                + (fromSymbol != nullptr ? fromSymbol : "")));
+
+    if (! to.has_value())
+        return hold (jsonError (std::string ("Not a chord symbol: ")
+                                + (toSymbol != nullptr ? toSymbol : "")));
+
+    const auto style = core::styleFrom (styleKey != nullptr ? styleKey : "");
+    const auto played = parseVoicingSequence (playedSequence != nullptr ? playedSequence : "");
+    const auto reading = core::recogniseTransition (*from, *to, played, style);
+
+    /*  `recognised` and `named` are both on the wire although each is derivable
+        from the array's length, for the reason `drillAttempt` puts `met` there:
+        the page asks these on every attempt, and a shell recomputing a verdict
+        is a shell with an opinion about it.
+
+        **There is no score here and there must not be one.** A number needs a
+        standard the player chose, and a style key is a filter on a vocabulary
+        rather than a standard that states anything measurable. This is a
+        naming, like `saysTheChord`.
+    */
+    return hold ("{\"ok\":true,\"from\":" + quoted (from->toString())
+                 + ",\"to\":" + quoted (to->toString())
+                 + ",\"chordsPlayed\":" + std::to_string (played.size())
+                 + ",\"recognised\":" + (reading.recognised() ? "true" : "false")
+                 + ",\"named\":" + (reading.named() ? "true" : "false")
+                 /*  The one thing a shell may say when it cannot name the
+                     device - see `TransitionReading`. */
+                 + ",\"dominantArrived\":" + (reading.allLeadWithADominant ? "true" : "false")
+                 + ",\"nearMiss\":" + quoted (reading.nearMiss)
+                 + ",\"couldBe\":" + jsonArray (reading.couldBe, transitionJson) + "}");
 }
 
 } // namespace jazz::api

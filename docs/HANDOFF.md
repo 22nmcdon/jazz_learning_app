@@ -188,12 +188,18 @@ turned out to need is in `docs/SOLO_PRACTICE.md`.
   the styles covered. And much of common-practice harmony turns out to be
   key-bound, so the *classical* hint either needs an optional key on the task or
   ships as the key-free subset.
-  **Bebop is built, in core only** (`Transitions.h`): `transitionsBetween` with
-  ten devices, the diminished partition theorem as `diminishedRelationTo`, and
-  `canBeApproached` settling the `suspended`/`minorMajor` question above. Not
-  built: the wire, the page, and any marking of what a player plays - which is
-  the harder half, and the half `docs/research/TRANSITIONS.md` part three found
-  has no published pedagogy behind it.
+  **Bebop is built**, end to end (`Transitions.h`): `transitionsBetween` with
+  ten devices, the diminished partition theorem as `diminishedRelationTo`,
+  `canBeApproached` settling the `suspended`/`minorMajor` question above, the
+  two wire calls, the page, and the marking. `recogniseTransition` names what
+  was played in the gap and returns **every** surviving device, which is the
+  shape the tie-break entry below wants for the single-bar case.
+  Still open, and worth revisiting against a real player:
+  `docs/research/TRANSITIONS.md` part three found **no published pedagogy** for
+  naming a device from a voicing without a key, so the wording of the feedback
+  is this project's own invention and the order behind it - function, bass,
+  defining tone, colour, register - is a synthesis its own author graded as
+  inference.
   The rest stays a note rather than a plan, and the way in is **a style at a
   time, each asked about first**.
 
@@ -279,7 +285,10 @@ Small, verified, and none of them urgent.
   grading divides the point among multiple answers rather than forcing one.
   Two things follow, neither of them urgent. The honest fix is to **name every
   survivor** rather than pick, which `RecognisedSubstitution` cannot express
-  today — it holds one `Substitution` and one `ChordSymbol`. And some collisions
+  today — it holds one `Substitution` and one `ChordSymbol`. **There is a worked
+  precedent for that shape in this repository now**: `TransitionReading` holds a
+  vector plus a function flag for exactly this reason, so the single-bar version
+  is a matter of following it rather than designing it. And some collisions
   are **provably** unresolvable: the 3rd and ♭7 of the dominant a fifth above a
   target are the same two pitch classes as those of the dominant a semitone
   above it, for every target, so a rootless shell can never be told apart by the

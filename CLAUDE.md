@@ -433,11 +433,14 @@ re-plan something finished or assume something unfinished is done.
   filter**, because it means *belongs to no vocabulary, offer it whatever was
   asked for*, and filtering it out took the plain V out of the bebop set;
   **"already there" is root *and* quality**, since comparing roots alone
-  suppressed `G7` in front of `Gm11 → Cmaj7`; and **nothing is marked**, which is
-  the design — reading a transition needs a reader of *sequences* where
-  `analyseVoicing` reads one attack, and the V/subV shell is provably the same
-  two pitch classes for every target, so the app would be wrong about the
-  commonest device. `diminishedRelationTo` is a **theorem**, checked over all
+  suppressed `G7` in front of `Gm11 → Cmaj7`; and **marking is a naming, never a
+  score** — `recogniseTransition` returns *every* surviving device and
+  `allLeadWithADominant` is the only thing a shell may say when it cannot
+  choose, because the V/subV shell is provably the same two pitch classes for
+  every target; a near miss is offered **only** when nothing matched, since a
+  voicing a semitone off is often another valid device. **Segmenting is the
+  page's**, and the drill frame has no clock on purpose, so a two-chord answer
+  is a press rather than a gap heuristic. `diminishedRelationTo` is a **theorem**, checked over all
   144 pairs, not a heuristic. Four devices are **written twice** — see
   `docs/HANDOFF.md`, which names them — because merging them changes what chord
   practice offers.

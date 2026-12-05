@@ -206,6 +206,84 @@ struct TransitionSet
     std::vector<TransitionTask> pairs;
 };
 
+/** What a played sequence read as.
+
+    **It holds a list and not a device, which is the whole point.**
+    `docs/research/TRANSITIONS.md` part three establishes that some collisions
+    cannot be resolved from the notes at all, and one of them is unavoidable:
+    the 3rd and ♭7 of the dominant a fifth above a target are the same two pitch
+    classes as those of the dominant a semitone above it, **for every target**.
+    Checked over all twelve in `TransitionTests.cpp`. So on a rootless shell the
+    app can be certain of the *function* and never of the *device*, and a reader
+    that returned one answer would be picking by accident - which is exactly
+    what `docs/HANDOFF.md` records `recogniseSubstitution` doing today.
+
+    **There is no number here and there must not be one.** `CLAUDE.md`'s rule is
+    that a number needs a standard the player chose; a style key is a filter on a
+    vocabulary and states nothing measurable, unlike a `CompStyleDefinition` and
+    its slots. So this is a naming, the same kind of thing as `saysTheChord`,
+    which the docs already say is not a pass mark.
+*/
+struct TransitionReading
+{
+    /** Every device the sequence spells, in the engine's own order. Empty when
+        nothing did. **Never trimmed to one.** */
+    std::vector<Transition> couldBe;
+
+    /** Every surviving device arrives on a dominant.
+
+        **This is the sentence a shell may say when it cannot name the device**,
+        and it is the one part three licenses: *"your tool can name the function
+        (dominant into C) with confidence… it can name the device only if a bass
+        note was played."*
+
+        A *function* and not a family, which cost a wrong test to notice. The
+        headline collision is the secondary dominant against the chromatic
+        approach dominant, and those are `dominantFunction` and `passingChord`
+        respectively - two families, one function, both plainly dominants
+        resolving into the target. A shared family would have been false exactly
+        where the claim is most useful.
+
+        Derived rather than tagged, so nothing has to be kept in step: a
+        diminished seventh counts, because a rootless dominant with a flat 9th
+        is what it is. */
+    bool allLeadWithADominant {};
+
+    /** What was nearly right, when nothing matched. Empty otherwise.
+
+        **Only ever filled when `couldBe` is empty**, which is a rule and not an
+        implementation detail: a voicing a semitone from one device is often
+        exactly another device, so calling it a near miss while something
+        matched would correct a player who chose differently and correctly. Part
+        three gives the counterexample - G7 moved up a semitone is Ab7, a valid
+        tritone substitute of D7. */
+    std::string nearMiss;
+
+    bool recognised() const { return ! couldBe.empty(); }
+
+    /** Exactly one device survived, so it can be named outright. */
+    bool named() const { return couldBe.size() == 1; }
+};
+
+/** Which devices @p played spells, getting from @p from to @p to.
+
+    @param played  the voicings the player put **in the gap**, in order - not
+                 the two chords themselves. Which slot was which is the shell's
+                 to know: segmenting a performance into chords is a judgement
+                 about *when*, and the engine has no clock. The page decides
+                 where one chord ended and sends the result as data.
+
+    A device matches when the sequence has as many voicings as the device has
+    inserts and each one spells the corresponding chord - asked of
+    `VoicingAnalyzer` rather than answered here, so there is one reader of "do
+    these notes say this chord" and this is not a second. Nothing spells a
+    device's inserts better or worse; either the notes say the chord or they do
+    not, and the collisions fall out of that without a special case.
+*/
+TransitionReading recogniseTransition (const ChordSymbol& from, const ChordSymbol& to,
+                                       const std::vector<Voicing>& played,
+                                       std::optional<ReharmStyle> style = std::nullopt);
+
 /** Every set of pairs there is, in menu order.
 
     **Each pair is one `transitionsBetween` can answer**, and a test says so:

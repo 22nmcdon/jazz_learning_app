@@ -548,3 +548,156 @@ TEST ("transitions: the plainest answer leads, whatever the pair")
         }
     }
 }
+
+TEST ("transitions: every device played back exactly reads as itself")
+{
+    /*  **The invariant that carries recognition**, and the same shape as the
+        two the project already holds for this risk: `LineWriterTests` asserts
+        every note reads back as the colour it was written as, and `DrillTests`
+        that every example passes the task it was offered for. Both exist
+        because the app teaching a thing and then marking a player for doing it
+        is the failure worth engineering against.
+
+        Here: take each device, voice its inserts the way a comper would, hand
+        them back, and the device has to be among the answers. If this ever
+        fails the app is offering a move it would not then recognise.
+    */
+    const std::vector<std::string> froms { "Dm7", "Gm7", "Cmaj7", "Fmaj7", "Am7", "Gm11", "C7" };
+    const std::vector<std::string> tos { "Cmaj7", "Dm7", "Fm11", "Ebmaj7", "G13sus4", "Bb7" };
+    auto checked = 0;
+
+    for (const auto& fromText : froms)
+    {
+        for (const auto& toText : tos)
+        {
+            const auto from = chordFrom (fromText);
+            const auto to = chordFrom (toText);
+
+            for (const auto& device : transitionsBetween (from, to))
+            {
+                /*  Voiced as a comper would, chord by chord, each moving from
+                    the last - which is what makes the sequence a plausible
+                    performance rather than a pile of root positions. */
+                std::vector<Voicing> played;
+                std::vector<int> previous;
+
+                for (const auto& insert : device.inserts)
+                {
+                    const auto voicing = compingVoicing (insert, previous);
+                    played.push_back (voicing);
+                    previous = voicing.midiNotes;
+                }
+
+                const auto reading = recogniseTransition (from, to, played);
+
+                /*  The device has to be in there. It need not be *alone* - a
+                    collision is the normal case and the next test is about
+                    exactly that - so this asserts membership, never identity.
+                */
+                const auto found = std::find_if (reading.couldBe.begin(), reading.couldBe.end(),
+                                                 [&device] (const Transition& candidate)
+                                                 {
+                                                     return candidate.name == device.name;
+                                                 });
+
+                if (found == reading.couldBe.end())
+                    CHECK_EQ (fromText + " -> " + toText + ": " + device.name
+                                  + " (" + device.insertText() + ")",
+                              std::string ("recognised as itself"));
+
+                CHECK (found != reading.couldBe.end());
+                CHECK (reading.recognised());
+
+                //  And nothing is called a near miss while something matched.
+                CHECK (reading.nearMiss.empty());
+
+                ++checked;
+            }
+        }
+    }
+
+    //  The sweep has to have done some work, or a silent change to the
+    //  catalogue could make this test vacuous.
+    CHECK (checked > 100);
+}
+
+TEST ("transitions: a rootless shell is the V and its tritone sub, and both are named")
+{
+    /*  The collision written down as a fixture rather than swept, so the
+        expected answer is visible. `docs/research/TRANSITIONS.md` part three:
+        the 3rd and b7 of the dominant a fifth above a target are the same two
+        pitch classes as those of the dominant a semitone above it, for every
+        target. Proven over all twelve above; this is what it costs in practice.
+
+        F and B, into Cmaj7. That is G7's 3rd and 7th, and also Db7's - its own
+        3rd is F and its b7 is Cb, which is B. Nothing about the target can
+        separate them, so naming one would be picking.
+    */
+    const auto to = chordFrom ("Cmaj7");
+    const auto shell = Voicing::fromNotes ({ 53, 59 });   // F3 B3
+    const auto reading = recogniseTransition (chordFrom ("Dm7"), to, { shell });
+
+    CHECK (reading.recognised());
+
+    //  Both survive, so the reading must not claim to have named anything.
+    CHECK (! reading.named());
+    CHECK (reading.couldBe.size() >= 2);
+
+    const auto has = [&reading] (const std::string& name)
+    {
+        return std::any_of (reading.couldBe.begin(), reading.couldBe.end(),
+                            [&name] (const Transition& transition)
+                            {
+                                return transition.name == name;
+                            });
+    };
+
+    CHECK (has ("Secondary dominant"));
+    CHECK (has ("Chromatic approach dominant"));
+
+    /*  What a shell *can* say with certainty, and it is a function rather than
+        a family: these two are tagged `dominantFunction` and `passingChord`,
+        so a shared-family test would be false here - exactly where the claim
+        is most useful. Both arrive on a dominant, which is the sentence part
+        three licenses, so the page can say "a dominant into Cmaj7" and stop.
+    */
+    CHECK (reading.allLeadWithADominant);
+
+    //  And no near miss, because this matched.
+    CHECK (reading.nearMiss.empty());
+}
+
+TEST ("transitions: nothing matched says what was nearly right, and only then")
+{
+    const auto from = chordFrom ("Dm7");
+    const auto to = chordFrom ("Cmaj7");
+
+    /*  G7 with its 3rd a semitone low is G minor, which spells no device into
+        Cmaj7 - so this is the near-miss branch, and the sentence names the
+        device it was close to.
+    */
+    const auto wrong = Voicing::fromNotes ({ 55, 58, 62, 65 });   // G Bb D F
+    const auto reading = recogniseTransition (from, to, { wrong });
+
+    CHECK (! reading.recognised());
+    CHECK (! reading.nearMiss.empty());
+
+    /*  And the guard that matters: a near miss is never offered alongside a
+        match. The right G7 matches, so its reading is silent about misses -
+        asserted in the round trip above for every device, and here for the one
+        case the two tests share.
+    */
+    const auto right = Voicing::fromNotes ({ 55, 59, 62, 65 });   // G B D F
+    const auto matched = recogniseTransition (from, to, { right });
+
+    CHECK (matched.recognised());
+    CHECK (matched.nearMiss.empty());
+
+    //  Nothing played at all is not a near miss either - "Go straight there"
+    //  is a device with no inserts, so an empty sequence is a real answer.
+    const auto nothing = recogniseTransition (chordFrom ("Cmaj7"), chordFrom ("Ebmaj7"), {});
+
+    CHECK (nothing.recognised());
+    CHECK (nothing.named());
+    CHECK_EQ (nothing.couldBe.front().name, std::string ("Go straight there"));
+}

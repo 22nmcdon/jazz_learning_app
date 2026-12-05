@@ -1562,6 +1562,63 @@ TEST ("every answer the wire gives is JSON, on the happy path and the sad one")
     good ("drillTransitions/bad to", drillTransitions ("Gm7", "not a chord", "bebop"));
     good ("drillTransitions/unknown style", drillTransitions ("Gm7", "Cmaj7", "klezmer"));
     good ("drillTransitions/nothing fits", drillTransitions ("Gm7", "Cdim7", "bebop"));
+
+    //  Marking a pair, including an empty gap and a sequence that spells nothing.
+    good ("drillTransitionAttempt", drillTransitionAttempt ("Dm7", "Cmaj7", "bebop", "55,59,62,65"));
+    good ("drillTransitionAttempt/two chords",
+          drillTransitionAttempt ("Dm7", "Cmaj7", "bebop", "53,56,60,63|55,59,62,65"));
+    good ("drillTransitionAttempt/empty gap", drillTransitionAttempt ("Cmaj7", "Ebmaj7", "bebop", ""));
+    good ("drillTransitionAttempt/nothing spelled",
+          drillTransitionAttempt ("Dm7", "Cmaj7", "bebop", "61,63,66"));
+    good ("drillTransitionAttempt/bad from",
+          drillTransitionAttempt ("nope", "Cmaj7", "bebop", "55,59"));
+    good ("drillTransitionAttempt/ragged pipes",
+          drillTransitionAttempt ("Dm7", "Cmaj7", "bebop", "|55,59,62,65||"));
+}
+
+TEST ("a marked transition names every survivor and never invents a score")
+{
+    using namespace jazz::api;
+
+    //  A whole G7 into Cmaj7: the V, with a root under it, so it is named.
+    const auto theV = drillTransitionAttempt ("Dm7", "Cmaj7", "bebop", "55,59,62,65");
+
+    CHECK (contains (theV, "\"recognised\":true"));
+    CHECK (contains (theV, "\"Secondary dominant\""));
+    CHECK (contains (theV, "\"dominantArrived\":true"));
+
+    /*  **No number anywhere.** A style key is a filter on a vocabulary, not a
+        standard the player chose, so there is nothing here to score - the rule
+        `CLAUDE.md` states and `saysTheChord` already follows. The wire is
+        checked rather than the struct, because the wire is what a shell could
+        render as a mark. */
+    CHECK (! contains (theV, "\"score\""));
+    CHECK (! contains (theV, "\"fit\""));
+
+    //  The rootless shell: both devices survive, so nothing is named, and the
+    //  function is what the page may say instead.
+    const auto shell = drillTransitionAttempt ("Dm7", "Cmaj7", "bebop", "53,59");
+
+    CHECK (contains (shell, "\"recognised\":true"));
+    CHECK (contains (shell, "\"named\":false"));
+    CHECK (contains (shell, "\"Secondary dominant\""));
+    CHECK (contains (shell, "\"Chromatic approach dominant\""));
+    CHECK (contains (shell, "\"dominantArrived\":true"));
+
+    //  An empty gap is a real answer, not an error: going straight there is a
+    //  device, and on this pair it is the right one.
+    const auto straight = drillTransitionAttempt ("Cmaj7", "Ebmaj7", "bebop", "");
+
+    CHECK (contains (straight, "\"ok\":true"));
+    CHECK (contains (straight, "\"chordsPlayed\":0"));
+    CHECK (contains (straight, "\"Go straight there\""));
+
+    //  And a near miss appears only when nothing matched.
+    const auto missed = drillTransitionAttempt ("Dm7", "Cmaj7", "bebop", "55,58,62,65");
+
+    CHECK (contains (missed, "\"recognised\":false"));
+    CHECK (! contains (missed, "\"nearMiss\":\"\""));
+    CHECK (contains (theV, "\"nearMiss\":\"\""));
 }
 
 TEST ("transitions cross the wire with their inserts, and an unknown style widens")

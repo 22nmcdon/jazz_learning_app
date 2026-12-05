@@ -2511,7 +2511,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
           <div class="menu-group">
             <span class="menu-title">About</span>
             <div class="colophon">
-              <span>Engine: <code>modules/core_engine</code> - 705 unit tests, no JUCE.</span>
+              <span>Engine: <code>modules/core_engine</code> - 709 unit tests, no JUCE.</span>
               <span id="colophonEngine"></span>
               <span id="colophonFraming"></span>
               <span id="colophonBuild"></span>
@@ -2987,6 +2987,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
       <p class="drill-hint" id="drillHintText" hidden></p>
 
       <div class="drill-actions">
+        <button class="link-btn" type="button" id="drillAddChord" hidden>Add this one and play another</button>
         <button class="play-btn" type="button" id="drillNext">Next chord</button>
         <button class="link-btn" type="button" id="drillRestart">Start the set again</button>
       </div>
@@ -4236,6 +4237,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
    "drillSet", "drillSetNote", "drillReach", "drillReachNote", "drillLoose",
    "drillHandsGroup", "drillLooseGroup",
    "drillSection", "drillAsk", "drillProgress", "drillRead", "drillVerdict",
+   "drillAddChord",
    "drillPlayed", "drillSaid", "drillHintText", "drillNext", "drillRestart"].forEach(function (id) {
     el[id] = document.getElementById(id);
   });
@@ -4354,7 +4356,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     "jazzCompTake", "jazzWalkingBass", "jazzImprovisedLine",
     "jazzSoloStartTake", "jazzSoloSetBar", "jazzSoloPlayNote", "jazzSoloEndTake",
     "jazzPracticeReading", "jazzTuneProgress",
-    "jazzDrillSets", "jazzDrillAttempt", "jazzDrillHints", "jazzDrillTransitions"
+    "jazzDrillSets", "jazzDrillAttempt", "jazzDrillHints", "jazzDrillTransitions", "jazzDrillTransitionAttempt"
   ];
 
   /** The calls the engine beside this page does not have.
@@ -12266,6 +12268,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     at: 0,             // which task in it
     reach: 14,         // semitones; the engine's own default until told otherwise
     loose: false,
+    gap: [],           // chords committed into a transition's gap, in order
     asking: "",        // the question outstanding, so a slow answer cannot win
     shownFor: "",      // which task the walk through the hints is on
     shownIndex: 0,
@@ -12337,6 +12340,9 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
   }
 
   function chooseDrillSet(key) {
+    // Switching sets abandons whatever was being built in the old one.
+    drill.gap = [];
+
     var found = null;
 
     drill.sets.forEach(function (set) {
@@ -12381,6 +12387,8 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
         that does nothing is worse than one that is missing. The reach still
         governs the voicing sets, so it is hidden rather than reset. */
     var transitions = drillIsTransitions(drill.set);
+
+    el.drillAddChord.hidden = true;
 
     el.drillHandsGroup.hidden = transitions;
     el.drillLooseGroup.hidden = transitions;
@@ -12448,16 +12456,10 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
 
     if (!task) return;
 
-    /*  **A pair is not marked, and that is the design rather than a gap.**
-        Reading what somebody played between two chords needs a reader of
-        *sequences* - three successive voicings - where `analyseVoicing` reads
-        one attack; and `docs/research/TRANSITIONS.md` part three establishes
-        that the commonest device cannot be named from a rootless voicing at
-        all, since the shell of a V and of its tritone sub are the same two
-        notes for every target. So this set shows the answers and says nothing
-        about the attempt, which is honest, rather than guessing and being
-        wrong about the one device a player is most likely to have used. */
-    if (drillIsTransitions(drill.set)) return;
+    if (drillIsTransitions(drill.set)) {
+      await readTransitionAttempt(task);
+      return;
+    }
 
     if (!state.heldNotes.length) {
       el.drillRead.hidden = true;
@@ -12499,6 +12501,108 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
       answer cannot show an Fm11 with one in it. These are filtered through
       the same rule the attempt is marked by, so the app cannot hand over a
       voicing and then mark it wrong. */
+  /** The chords in the gap, as flat text the engine can read.
+
+      What is held counts as the last chord of the gap, so **the common case
+      needs no segmentation at all**: seven of the ten devices insert a single
+      chord, and for those the voicing under the hands *is* the answer. Only a
+      two-chord device needs `drill.gap`, which `#drillAddChord` fills - and
+      that is a press rather than a timing heuristic because segmenting a
+      performance is a judgement about *when* and nothing here has a clock. The
+      drill frame deliberately has none: `applyFrame` stops the transport on the
+      way in, because a drill is one question with nothing counting. */
+  function transitionGapText() {
+    var chords = drill.gap.slice();
+
+    if (state.heldNotes.length) chords.push(state.heldNotes.slice());
+
+    return chords.map(function (notes) { return notes.join(","); }).join("|");
+  }
+
+  /** Names what was played in the gap. The transition half of `analyseVoicing`.
+
+      **A naming and never a score**, which is the rule rather than a choice: a
+      number needs a standard the player chose, and a style is a filter on a
+      vocabulary rather than a standard that states anything measurable. The
+      engine sends no number and there is none to render.
+
+      Guarded like the other engine reads, because a call is a promise over the
+      app's bridge and two keys pressed quickly can come back out of order. */
+  async function readTransitionAttempt(task) {
+    var gap = transitionGapText();
+
+    el.drillAddChord.hidden = !state.heldNotes.length;
+
+    /*  Nothing played and nothing committed is not a verdict. Said by showing
+        no reading rather than by saying "no" - the player has not answered
+        yet, which is different from answering wrongly. */
+    if (!gap) {
+      el.drillRead.hidden = true;
+      return;
+    }
+
+    var asking = task.from + ">" + task.to + "/" + gap;
+    drill.asking = asking;
+
+    var answer = await call("jazzDrillTransitionAttempt",
+                            ["string", "string", "string", "string"],
+                            [task.from, task.to, drill.set.style || "", gap]);
+
+    if (answer === null || !answer.ok || drill.asking !== asking) return;
+
+    el.drillRead.hidden = false;
+    el.drillSaid.textContent = "";
+
+    var devices = answer.couldBe || [];
+
+    el.drillVerdict.classList.toggle("met", answer.recognised);
+    el.drillPlayed.textContent = answer.chordsPlayed === 1
+                                   ? "one chord in the gap"
+                                   : answer.chordsPlayed + " chords in the gap";
+
+    if (answer.named) {
+      el.drillVerdict.textContent = devices[0].name;
+      addDrillSaid(devices[0].explanation);
+      return;
+    }
+
+    if (answer.recognised) {
+      /*  **Several survived, so none is named.** Some collisions cannot be
+          resolved from the notes at all - the two notes that matter in a V are
+          the same two as in its tritone substitute, for every target - so the
+          app says the function it is sure of and lists what it cannot choose
+          between. Picking one would be guessing, which is what
+          `docs/HANDOFF.md` records the single-bar reader doing today. */
+      el.drillVerdict.textContent = answer.dominantArrived
+                                      ? "A dominant into " + task.to
+                                      : "More than one of these";
+
+      addDrillSaid("As played that is " + devices.length
+                   + " devices at once, and the notes cannot tell them apart.");
+
+      devices.forEach(function (device) {
+        addDrillSaid(device.name + " would be "
+                     + (device.count ? device.insertText : "nothing at all") + ".");
+      });
+
+      return;
+    }
+
+    /*  Nothing matched. The near miss comes from the engine and is filled only
+        in this branch, so there is no risk of correcting somebody who chose a
+        different and valid device. */
+    el.drillVerdict.textContent = "Not one of these";
+
+    if (answer.nearMiss) addDrillSaid("Close to the " + answer.nearMiss + ".");
+    else addDrillSaid("Press Show me one to see what this engine knows.");
+  }
+
+  function addDrillSaid(text) {
+    var item = document.createElement("li");
+    item.textContent = text;
+    el.drillSaid.appendChild(item);
+  }
+
   /** The devices that get from one chord to the other, one press at a time.
 
       The same shape as `showDrillHint` below and deliberately so: one button,
@@ -12618,12 +12722,20 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
   }
 
   function nextDrillTask(step) {
-    if (!drill.set || !drill.set.tasks.length) return;
+    /*  Through `drillTasks` rather than `drill.set.tasks`, which is undefined
+        on a transition set - so the modulo produced NaN and the pair never
+        moved. The accessor exists precisely so the two kinds of set are not
+        reached for differently. */
+    var count = drillTasks().length;
 
-    drill.at = (drill.at + step + drill.set.tasks.length) % drill.set.tasks.length;
+    if (!drill.set || !count) return;
+
+    drill.at = (drill.at + step + count) % count;
     showDrillTask();
 
-    // The hand that answered the last question is not an answer to this one.
+    // The hand that answered the last question is not an answer to this one,
+    // and neither is anything committed into the last pair's gap.
+    drill.gap = [];
     state.heldNotes = [];
     pedal.holding = [];
     stopAllNotes();
@@ -12801,10 +12913,28 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     readDrillAttempt();
   });
 
+  /*  Commits the voicing under the hands as one chord of the gap and clears
+      the keys for the next, which is what makes a two-chord answer possible
+      without the page guessing at when one chord ended. A press rather than a
+      gap heuristic, and the same press whatever the input: the on-screen keys
+      latch instead of releasing, so there is no release to read there at all. */
+  el.drillAddChord.addEventListener("click", function () {
+    if (!state.heldNotes.length) return;
+
+    drill.gap.push(state.heldNotes.slice());
+    state.heldNotes = [];
+    pedal.holding = [];
+    stopAllNotes();
+    forgetOpenKeys();
+    paintKeyboard();
+    analyseVoicing();
+  });
+
   el.drillNext.addEventListener("click", function () { nextDrillTask(1); });
 
   el.drillRestart.addEventListener("click", function () {
     drill.at = 0;
+    drill.gap = [];
     showDrillTask();
   });
 

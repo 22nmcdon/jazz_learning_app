@@ -4754,10 +4754,58 @@ try {
     check("pressing again offers a different device",
           (await drills.locator("#drillHintText").textContent()).trim() !== device);
 
-    //  Nothing is marked on a pair, which is the design rather than a gap -
-    //  reading one needs a reader of sequences, and the commonest device
-    //  cannot be named rootless at all.
-    check("a pair is not marked", await drills.locator("#drillRead").isHidden());
+    /*  And a pair *is* marked now. Go to Gm7 -> Cmaj7 and play a whole G7,
+        root included - so there is no collision and the device is named
+        outright. The keys latch in this mode, so four clicks is one voicing. */
+    await drills.locator("#drillNext").click();
+    await drills.waitForFunction(
+      () => /^Get from Gm7 to Cmaj7\.$/.test(document.querySelector("#drillAsk").textContent),
+      null, { timeout: 10000 });
+
+    for (const note of [55, 59, 62, 65]) {
+      await drills.locator(`#keyboard .key[data-note="${note}"]`).click();
+    }
+
+    await drills.waitForFunction(
+      () => !document.querySelector("#drillRead").hidden
+            && /\S/.test(document.querySelector("#drillVerdict").textContent),
+      null, { timeout: 15000 });
+
+    const named = (await drills.locator("#drillVerdict").textContent()).trim();
+
+    check(`a played device is named (${named})`, named === "Secondary dominant");
+    check("and the gap is counted",
+          (await drills.locator("#drillPlayed").textContent()).trim() === "one chord in the gap");
+
+    /*  The collision, which is the case worth driving in a real browser rather
+        than only in C++: a bare F and B is the V and its tritone substitute at
+        once, so the page has to name the function and refuse to choose. */
+    await drills.locator("#clearKeys").click();
+
+    for (const note of [53, 59]) {
+      await drills.locator(`#keyboard .key[data-note="${note}"]`).click();
+    }
+
+    await drills.waitForFunction(
+      () => /^A dominant into /.test(document.querySelector("#drillVerdict").textContent),
+      null, { timeout: 15000 });
+
+    const shared = (await drills.locator("#drillVerdict").textContent()).trim();
+    const listed = await drills.locator("#drillSaid li").count();
+
+    check(`a rootless shell names the function, not the device (${shared})`,
+          shared === "A dominant into Cmaj7");
+    check(`and lists what it cannot choose between (${listed} lines)`, listed >= 3);
+
+    /*  Nothing played is not a verdict. Clearing the keys takes the reading
+        away rather than turning it into a "no" - the player has not answered,
+        which is different from answering wrongly. */
+    await drills.locator("#clearKeys").click();
+    await drills.waitForFunction(
+      () => document.querySelector("#drillRead").hidden, null, { timeout: 10000 });
+
+    check("an empty gap shows no verdict at all",
+          await drills.locator("#drillRead").isHidden());
 
     //  Back to a voicing set, so the checks below run on the kind of task they
     //  were written for.
