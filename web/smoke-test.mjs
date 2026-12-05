@@ -4851,11 +4851,26 @@ try {
     await drills.locator("#editToggle").click();
     await drills.fill("#progression", "| C7 | Fmaj7 |");
     await drills.dispatchEvent("#progression", "input");
+
+    /*  Waits on the **chord text**, not on a bar count: the sheet pads to a
+        full system, so a two-chord progression draws four bars and a count of
+        two never arrives. The block above does it this way for the same
+        reason. */
     await drills.waitForFunction(
-      () => (document.querySelectorAll("#systems .bar") || []).length === 2,
+      () => {
+        const chords = [...document.querySelectorAll("#systems .chord")]
+          .map((c) => c.textContent.trim());
+        return chords.length === 2 && chords[0] === "C7";
+      },
       null, { timeout: 10000 });
 
-    await drills.locator("#chartButton").click();
+    /*  `#editToggle` lives inside the chart panel and closes it, so clicking
+        `#chartButton` again would *re*-open it - and an open panel sits over
+        the chart and swallows the click on the bar. Closed only if open. */
+    if (await drills.locator("#chartPanel").isVisible()) {
+      await drills.locator("#chartButton").click();
+    }
+
     await drills.locator("#systems .bar").first().click();
     if (await drills.locator("#chordDialog[open]").count()) await drills.locator("#dialogClose").click();
 
