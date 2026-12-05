@@ -27,6 +27,7 @@ add_library(jazz_core_engine STATIC
     src/Reharmonizer.cpp
     src/Drill.cpp
     src/VoicingCatalogue.cpp
+    src/Transitions.cpp
     src/NoteInput.cpp)
 
 add_library(jazz::core_engine ALIAS jazz_core_engine)

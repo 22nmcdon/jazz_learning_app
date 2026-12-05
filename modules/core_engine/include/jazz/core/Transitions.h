@@ -1,0 +1,171 @@
+#pragma once
+
+#include "jazz/core/ChordSymbol.h"
+#include "jazz/core/Reharmonizer.h"
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace jazz::core
+{
+
+/** Getting from one chord to another.
+
+    **A different question from the reharmoniser's, and the difference is the
+    whole reason this file exists.** `substitutionsFor` asks *what else could
+    this bar be*; this asks *what goes in the gap between these two chords*. The
+    bar's chord stays either way, which is what makes the second question a
+    drill: a player is given two chords and has to find the way across.
+
+    **Five of these already existed and could not be reached.** They are inline
+    in `Reharmonizer::substitutionsFor`, inside its `next != nullptr` block, and
+    the only way to ask for one is to build a `Chart` and name a measure. The
+    secondary dominant, the chromatic approach dominant, the chromatic ii-V, the
+    backdoor ii-V and the diminished passing chord are all target-anchored rules
+    wearing a bar's clothing.
+
+    **Four of them are therefore written twice, and that is a stated debt rather
+    than an oversight.** `CLAUDE.md`'s rule is one rule, one copy, so the merge
+    is wanted - but it is not a refactor. `substitutionsFor` emits
+    `{ bar's chord, insert }` for some and *replaces the bar outright* for
+    others, and routing it through this function would hand every bar in chord
+    practice six options it does not offer today while widening the pool
+    `recogniseSubstitution` draws from. That changes a shipped screen and what
+    the app tells a player they found, which is a decision and not a tidy-up.
+    `docs/HANDOFF.md` carries it with the four names and what the merge would
+    move. Until then: **a change to one of those four devices has to be made in
+    both files**, and the four are named in that entry so nobody has to go
+    looking.
+
+    **The finding this file is shaped by: most inserts never look at `from`.**
+    `docs/research/TRANSITIONS.md` part two states it as *"most single-chord
+    inserts are pinned to the target and ignore the first chord"*, and it is true
+    of six of the eight devices here. So `from` is an argument that several rules
+    simply do not consult, and the honest name for most of what this does is
+    *approaches to `to`*. Two devices genuinely need both chords: the ascending
+    passing diminished (whose predicate is a whole tone between the roots) and
+    the guard that stops a V being offered in front of a chord that is already
+    its own V.
+
+    **No key, and that is deliberate rather than a limitation.** A drill has no
+    chart in it at all, so a device describable only as *"V/IV in C major"*
+    cannot be expressed here. Everything in this file is a function of the two
+    chord symbols. The research is explicit that this rules out a large part of
+    common-practice harmony - pivot-chord modulation, diatonic planing and
+    fills, the Neapolitan's function, the cadential 6-4's quality - and those are
+    absent for that reason, not by oversight. See `docs/research/TRANSITIONS.md`.
+
+    **No new enums.** A transition carries the same three classifications a
+    substitution does, for the reason `Reharmonizer.h` gives about a value living
+    in an enum only while a record carries it: a fourth vocabulary of difficulty
+    or style would be a second copy of a list the engine already owns and the
+    shells already read.
+
+    @see docs/research/TRANSITIONS.md, docs/DRILLS.md, Reharmonizer.h
+*/
+struct Transition
+{
+    std::string name;                 ///< "Backdoor ii-V"
+
+    /** The chords that go **between** `from` and `to`, in order.
+
+        Empty is legal and meaningful: some pairs are joined by playing nothing
+        at all, which is the answer a direct chromatic-mediant move gives. The
+        size is also what answers the player's *one chord or two* question, so it
+        is a count rather than a flag. */
+    std::vector<ChordSymbol> inserts;
+
+    std::string explanation;          ///< why it works, in the player's language
+
+    SubstitutionDifficulty difficulty { SubstitutionDifficulty::safe };
+    ReharmStyle style { ReharmStyle::common };
+    SubstitutionFamily family { SubstitutionFamily::passingChord };
+
+    /** Guide-tone movement from the last insert into `to`, in semitones.
+
+        **Measured here, never asserted by a device.** The research was asked not
+        to call any device smooth, for the reason `VoiceLeadingVerdict` already
+        documents: the same insert lands beautifully into one target and falls
+        flat into the next, so smoothness is a fact about an instance. This is
+        that measurement, through the same `voiceLeadingCost` the reharmoniser
+        ranks with. */
+    int voiceLeadingCost {};
+
+    /** "Db7#11", or "Abm7 Db7" - the inserts as they would be written. */
+    std::string insertText() const;
+};
+
+/** Where a diminished seventh stands in relation to a target root.
+
+    **A theorem, not a heuristic, and that is why it is an enum rather than a
+    guess.** The three diminished-seventh collections are the three residue
+    classes mod 3, so for any target root `T` the notes `T-1`, `T` and `T+1` are
+    three consecutive residues and therefore fall one into each collection.
+    Every diminished seventh consequently has **exactly one** relation to any
+    given target.
+
+    Checked exhaustively over all twelve targets and all three collections in
+    `TransitionTests.cpp`, which is the only honest way to hold a claim of the
+    form *"exactly one, always"*.
+
+    This closes a gap the one primary source in `docs/research/TRANSITIONS.md`
+    reported as unsolved: Pardo & Birmingham's stepwise rule leaves "a tie
+    between the four possible roots" for a chord that does not resolve by step,
+    the common-tone diminished being their example. The partition answers it
+    without a tie, because containing `T` is a different relation from
+    containing `T-1`.
+*/
+enum class DiminishedRelation
+{
+    dominantFamily,  ///< contains T-1: a rootless V7b9, or vii°7 of the target
+    commonTone,      ///< contains T: the target's own root is in the chord
+    upperNeighbour   ///< contains T+1: an upper neighbour, or a descending passing chord
+};
+
+std::string diminishedRelationName (DiminishedRelation relation);
+
+/** Which of the three relations @p diminishedRoot's collection has to @p targetRoot.
+
+    Takes a root rather than a `ChordSymbol` because the answer is a fact about
+    the collection, and all four spellings of one diminished seventh give the
+    same answer - which is the point of the partition.
+*/
+DiminishedRelation diminishedRelationTo (PitchClass diminishedRoot, PitchClass targetRoot);
+
+/** Whether a chord can be approached by a dominant or a leading-tone chord.
+
+    **The taxonomy decision the research left open, made here and written down.**
+    Both reports work in six quality families where `ChordQuality` has eight, so
+    `suspended` and `minorMajor` had no predicate at all - and a `G13sus4` target
+    is common in exactly the styles the research covers.
+
+    Settled as: a suspended chord is approachable (it is a target like any
+    other, and `isDominant` already treats a suspended chord with a flat 7th as
+    a dominant *source*), and `minorMajor` is approachable as the minor-family
+    chord it is. Diminished, half-diminished and augmented targets are **not**,
+    following the research's reading of common practice that a diminished triad
+    cannot be tonicised. That exclusion is a judgement rather than a theorem, so
+    it is one function with one caller rather than a condition repeated at eight
+    call sites.
+*/
+bool canBeApproached (const ChordSymbol& chord);
+
+/** Every way of getting from @p from to @p to that this engine knows.
+
+    @param style  the vocabulary to filter to, or nothing for all of them.
+                  Filtered the same way `Reharmonizer::Options::style` filters,
+                  including that `ReharmStyle::common` means *belongs to no
+                  particular vocabulary* rather than *no filter*.
+
+    Ordered the way `substitutionsFor` orders: by family, nearest the original
+    harmony first, then by difficulty, then by what moves least into the target.
+    **That ordering is a display convention and must not become a tie-break.**
+    `docs/HANDOFF.md` records why - `recogniseSubstitution` currently resolves
+    two devices that spell the same notes by whichever comes first in this
+    order, which is a policy nobody chose.
+*/
+std::vector<Transition> transitionsBetween (const ChordSymbol& from, const ChordSymbol& to,
+                                            std::optional<ReharmStyle> style = std::nullopt);
+
+} // namespace jazz::core

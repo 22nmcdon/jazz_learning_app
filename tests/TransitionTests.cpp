@@ -1,0 +1,407 @@
+#include "TestFramework.h"
+#include "jazz/core/Transitions.h"
+
+#include <algorithm>
+#include <set>
+#include <string>
+
+using namespace jazz::core;
+
+namespace
+{
+    ChordSymbol chordFrom (const std::string& text)
+    {
+        const auto chord = ChordSymbol::parse (text);
+        CHECK (chord.has_value());
+        return *chord;
+    }
+
+    const Transition* find (const std::vector<Transition>& transitions, const std::string& name)
+    {
+        const auto found = std::find_if (transitions.begin(), transitions.end(),
+                                         [&name] (const Transition& transition)
+                                         {
+                                             return transition.name == name;
+                                         });
+
+        return found == transitions.end() ? nullptr : &*found;
+    }
+
+    std::vector<Transition> between (const std::string& from, const std::string& to,
+                                     std::optional<ReharmStyle> style = std::nullopt)
+    {
+        return transitionsBetween (chordFrom (from), chordFrom (to), style);
+    }
+
+    /** Semitones from @p to's root up to @p chord's root, 0-11. */
+    int offsetFromTarget (const ChordSymbol& chord, const ChordSymbol& to)
+    {
+        return static_cast<int> (toPitchClass (chord.root() - to.root()));
+    }
+}
+
+TEST ("transitions: diminished partition is exhaustive and exclusive")
+{
+    /*  The theorem the header claims, checked rather than asserted: for every
+        target and every collection, exactly one of T-1, T, T+1 is in that
+        collection, and `diminishedRelationTo` names which.
+
+        This is the only honest way to hold a claim of the form "exactly one,
+        always" - there are 144 pairs and they all have to agree.
+    */
+    for (auto target = 0; target < 12; ++target)
+    {
+        for (auto root = 0; root < 12; ++root)
+        {
+            // The four roots of this collection, independent of the function.
+            std::set<int> collection;
+
+            for (auto step = 0; step < 4; ++step)
+                collection.insert ((root + 3 * step) % 12);
+
+            const auto holdsLeadingTone = collection.count (((target - 1) + 12) % 12) > 0;
+            const auto holdsTarget      = collection.count (target) > 0;
+            const auto holdsUpper       = collection.count ((target + 1) % 12) > 0;
+
+            // Exactly one relation, every time. This is the partition itself.
+            CHECK (static_cast<int> (holdsLeadingTone)
+                       + static_cast<int> (holdsTarget)
+                       + static_cast<int> (holdsUpper)
+                   == 1);
+
+            const auto relation = diminishedRelationTo (toPitchClass (root), toPitchClass (target));
+
+            if (holdsLeadingTone)
+                CHECK (relation == DiminishedRelation::dominantFamily);
+            else if (holdsTarget)
+                CHECK (relation == DiminishedRelation::commonTone);
+            else
+                CHECK (relation == DiminishedRelation::upperNeighbour);
+        }
+    }
+}
+
+TEST ("transitions: all four spellings of one diminished agree")
+{
+    /*  Why the function takes a root and not a chord: Bdim7, Ddim7, Fdim7 and
+        Abdim7 are one collection, so they must give one answer. If this ever
+        fails, something is reading the root as a root rather than as a member.
+    */
+    for (auto target = 0; target < 12; ++target)
+    {
+        const auto first = diminishedRelationTo (toPitchClass (11), toPitchClass (target));
+
+        for (auto step = 1; step < 4; ++step)
+            CHECK (diminishedRelationTo (toPitchClass (11 + 3 * step), toPitchClass (target))
+                   == first);
+    }
+}
+
+TEST ("transitions: common tone diminished is not the dominant family")
+{
+    // Pardo & Birmingham's unsolved case, from the research: a Cdim7 before C
+    // holds the target's own root, so it is not a rootless dominant into it.
+    CHECK (diminishedRelationTo (toPitchClass (0), toPitchClass (0))
+           == DiminishedRelation::commonTone);
+
+    // Bdim7 into C is the leading-tone chord, which is the dominant family.
+    CHECK (diminishedRelationTo (toPitchClass (11), toPitchClass (0))
+           == DiminishedRelation::dominantFamily);
+
+    // Dbdim7 into C sits a semitone above it.
+    CHECK (diminishedRelationTo (toPitchClass (1), toPitchClass (0))
+           == DiminishedRelation::upperNeighbour);
+}
+
+TEST ("transitions: secondary dominant is anchored on the target")
+{
+    /*  The research's headline structural finding: most inserts ignore the
+        first chord entirely. So the same V is offered into Cmaj7 whatever
+        precedes it.
+    */
+    for (const auto* source : { "Gm11", "Ebmaj7", "F#7", "Bm7b5" })
+    {
+        const auto options = between (source, "Cmaj7");
+        const auto* secondary = find (options, "Secondary dominant");
+
+        CHECK (secondary != nullptr);
+        CHECK (secondary->inserts.size() == 1);
+        CHECK (offsetFromTarget (secondary->inserts.front(), chordFrom ("Cmaj7")) == 7);
+    }
+}
+
+TEST ("transitions: no v in front of a chord that is already its own v")
+{
+    // G7 -> Cmaj7 already has the V. Offering another G7 is noise.
+    const auto options = between ("G7", "Cmaj7");
+
+    CHECK (find (options, "Secondary dominant") == nullptr);
+
+    // But the ii-V is still worth having, since the ii is new.
+    CHECK (find (options, "Its ii-V") != nullptr);
+
+    // And from somewhere else, the V comes back.
+    CHECK (find (between ("Ebmaj7", "Cmaj7"), "Secondary dominant") != nullptr);
+}
+
+TEST ("transitions: the backdoor needs a major target")
+{
+    /*  The predicate the engine has had all along as `isMajorish (*next)` and
+        that the research independently confirmed. Encoded here as the reason
+        rather than as a preference: the b7 of the backdoor dominant falls to
+        the target's 3rd, which in a minor chord is already its b3.
+    */
+    const auto intoMajor = between ("Gm7", "Cmaj7");
+
+    const auto* backdoor = find (intoMajor, "Backdoor dominant");
+    CHECK (backdoor != nullptr);
+    CHECK (offsetFromTarget (backdoor->inserts.front(), chordFrom ("Cmaj7")) == 10);
+    CHECK (find (intoMajor, "Backdoor ii-V") != nullptr);
+
+    const auto intoMinor = between ("Gm7", "Cm7");
+    CHECK (find (intoMinor, "Backdoor dominant") == nullptr);
+    CHECK (find (intoMinor, "Backdoor ii-V") == nullptr);
+
+    const auto intoDominant = between ("Gm7", "C7");
+    CHECK (find (intoDominant, "Backdoor dominant") == nullptr);
+}
+
+TEST ("transitions: the diminished passing chord needs a whole tone")
+{
+    /*  The one device computed from the *source* root, so it is also the one
+        whose predicate is about the pair. Cmaj7 -> Dm7 is a whole tone, so the
+        chord between them is built on C#.
+    */
+    const auto stepwise = between ("Cmaj7", "Dm7");
+    const auto* passing = find (stepwise, "Diminished passing chord");
+
+    CHECK (passing != nullptr);
+    CHECK (passing->inserts.size() == 1);
+    CHECK (passing->inserts.front().root() == toPitchClass (1));
+
+    // Spelled sharp, because the bass is rising into the target.
+    CHECK (passing->inserts.front().toString() == "C#dim7");
+
+    // A leap is not a whole tone, and neither is a semitone.
+    CHECK (find (between ("Cmaj7", "Fmaj7"), "Diminished passing chord") == nullptr);
+    CHECK (find (between ("Cmaj7", "Dbmaj7"), "Diminished passing chord") == nullptr);
+}
+
+TEST ("transitions: a diminished quality target is not approached")
+{
+    /*  The taxonomy decision the research left open, pinned. A diminished or
+        augmented target is not tonicised, so nothing dominant-functioning is
+        offered into it - but a *sus* and a *minor-major* target are ordinary
+        targets, which is the half that had no predicate at all in either
+        report.
+    */
+    CHECK (canBeApproached (chordFrom ("Cmaj7")));
+    CHECK (canBeApproached (chordFrom ("Cm7")));
+    CHECK (canBeApproached (chordFrom ("C13")));
+    CHECK (canBeApproached (chordFrom ("C7sus4")));
+    CHECK (canBeApproached (chordFrom ("CmMaj7")));
+
+    CHECK (! canBeApproached (chordFrom ("Cdim7")));
+    CHECK (! canBeApproached (chordFrom ("Cm7b5")));
+    CHECK (! canBeApproached (chordFrom ("C+")));
+
+    CHECK (find (between ("Gm7", "Cdim7"), "Secondary dominant") == nullptr);
+    CHECK (find (between ("Gm7", "C+"), "Secondary dominant") == nullptr);
+
+    // A sus target gets the ordinary approaches. This is the case both reports
+    // left undefined and that `G13sus4` makes common.
+    const auto intoSus = between ("Dm11", "G13sus4");
+    CHECK (find (intoSus, "Secondary dominant") != nullptr);
+    CHECK (find (intoSus, "Chromatic approach dominant") != nullptr);
+}
+
+TEST ("transitions: the altered dominant is offered into a minor target")
+{
+    /*  The project owner's own answer to Gm11 -> Fm11, which is why this device
+        is in the engine at all. The claim to pin is not that it sounds good -
+        that is theirs - but that the engine offers exactly the chord they play,
+        and offers it only where the structural argument holds.
+    */
+    const auto options = between ("Gm11", "Fm11");
+    const auto* altered = find (options, "Altered dominant");
+
+    CHECK (altered != nullptr);
+    CHECK (altered->inserts.size() == 1);
+
+    const auto& insert = altered->inserts.front();
+    CHECK (offsetFromTarget (insert, chordFrom ("Fm11")) == 7);
+    CHECK (insert.quality() == ChordQuality::dominant);
+    const auto& extensions = insert.extensions();
+    const auto names = [&extensions] (Extension wanted)
+    {
+        return std::find (extensions.begin(), extensions.end(), wanted) != extensions.end();
+    };
+
+    CHECK (names (Extension::sharpNine));
+    CHECK (names (Extension::sharpFive));
+
+    /*  The structural reason, measured: four of the insert's five notes are
+        already tones of the target. If this ever drops below four, the
+        justification in the source comment has stopped being true.
+    */
+    const auto targetMask = chordFrom ("Fm11").pitchClassMask();
+    const auto insertMask = insert.pitchClassMask();
+    auto shared = 0;
+
+    for (auto pitch = 0; pitch < 12; ++pitch)
+        if ((targetMask & (1u << pitch)) != 0 && (insertMask & (1u << pitch)) != 0)
+            ++shared;
+
+    CHECK (shared == 4);
+
+    // Minor targets only. A major target takes a plain V, not this.
+    CHECK (find (between ("Gm11", "Fmaj7"), "Altered dominant") == nullptr);
+    CHECK (find (between ("Gm11", "F7"), "Altered dominant") == nullptr);
+}
+
+TEST ("transitions: nothing is an answer")
+{
+    /*  Why `inserts` is a list and not a chord. Dameron's turnaround goes
+        straight from one major 7th to another a minor third away.
+    */
+    const auto upAMinorThird = between ("Cmaj7", "Ebmaj7");
+    const auto* direct = find (upAMinorThird, "Go straight there");
+
+    CHECK (direct != nullptr);
+    CHECK (direct->inserts.empty());
+    CHECK (direct->insertText().empty());
+
+    // Down a major third is the same relation the other way: Cmaj7 -> Abmaj7.
+    CHECK (find (between ("Cmaj7", "Abmaj7"), "Go straight there") != nullptr);
+
+    // A fifth is not a chromatic mediant, and neither chord may be minor.
+    CHECK (find (between ("Cmaj7", "Gmaj7"), "Go straight there") == nullptr);
+    CHECK (find (between ("Cm7", "Ebmaj7"), "Go straight there") == nullptr);
+}
+
+TEST ("transitions: every insert is a chord that round trips")
+{
+    /*  The catalogue invariant, applied here: anything the engine offers has to
+        be a chord a shell can print and parse back. A device that emits a
+        symbol the parser cannot read would reach the page as a blank.
+    */
+    const std::vector<std::string> symbols { "Cmaj7", "Cm7", "C7", "Cm7b5", "Cdim7", "C+",
+                                             "C7sus4", "CmMaj7", "Gm11", "Fm11", "Ebmaj7",
+                                             "Dm7", "F#7" };
+
+    for (const auto& from : symbols)
+    {
+        for (const auto& to : symbols)
+        {
+            for (const auto& transition : between (from, to))
+            {
+                for (const auto& insert : transition.inserts)
+                {
+                    const auto printed = insert.toString();
+                    CHECK (! printed.empty());
+
+                    const auto reparsed = ChordSymbol::parse (printed);
+                    CHECK (reparsed.has_value());
+                    CHECK (reparsed->root() == insert.root());
+                    CHECK (reparsed->quality() == insert.quality());
+                }
+            }
+        }
+    }
+}
+
+TEST ("transitions: no device is offered where its own predicate fails")
+{
+    /*  The second house invariant: the app must never offer something it would
+        then refuse. Swept over every ordered pair of qualities, this asserts
+        that each device's insert actually sits where the device claims.
+    */
+    const std::vector<std::string> qualities { "Cmaj7", "Cm7", "C7", "Cm7b5", "Cdim7", "C+",
+                                              "C7sus4", "CmMaj7" };
+    const std::vector<std::string> roots { "C", "Eb", "F#", "A" };
+
+    for (const auto& quality : qualities)
+    {
+        for (const auto& root : roots)
+        {
+            const auto target = root + quality.substr (1);
+            const auto to = ChordSymbol::parse (target);
+
+            if (! to.has_value())
+                continue;
+
+            for (const auto& transition : transitionsBetween (chordFrom ("Gm7"), *to))
+            {
+                if (transition.name == "Secondary dominant" || transition.name == "Altered dominant")
+                    CHECK (offsetFromTarget (transition.inserts.front(), *to) == 7);
+
+                if (transition.name == "Backdoor dominant")
+                {
+                    CHECK (to->quality() == ChordQuality::major);
+                    CHECK (offsetFromTarget (transition.inserts.front(), *to) == 10);
+                }
+
+                if (transition.name == "Chromatic approach dominant")
+                    CHECK (offsetFromTarget (transition.inserts.front(), *to) == 1);
+
+                if (transition.name == "Its ii-V" || transition.name == "Tritone ii-V")
+                    CHECK (transition.inserts.size() == 2);
+
+                // Nothing dominant-functioning reaches a target that cannot be
+                // approached at all.
+                if (! transition.inserts.empty() && transition.name != "Diminished passing chord")
+                    CHECK (canBeApproached (*to) || to->quality() == ChordQuality::major);
+            }
+        }
+    }
+}
+
+TEST ("transitions: style filters without emptying the list")
+{
+    const auto everything = between ("Gm7", "Cmaj7");
+    const auto bebop = between ("Gm7", "Cmaj7", ReharmStyle::bebop);
+
+    CHECK (! everything.empty());
+    CHECK (! bebop.empty());
+    CHECK (bebop.size() < everything.size());
+
+    for (const auto& transition : bebop)
+        CHECK (transition.style == ReharmStyle::bebop);
+
+    /*  `common` means "belongs to no particular vocabulary", not "no filter" -
+        the distinction `Reharmonizer.h` documents at length. So asking for
+        common gets the plain devices only, and the secondary dominant is one.
+    */
+    const auto common = between ("Gm7", "Cmaj7", ReharmStyle::common);
+
+    CHECK (! common.empty());
+    CHECK (find (common, "Secondary dominant") != nullptr);
+    CHECK (find (common, "Backdoor ii-V") == nullptr);
+}
+
+TEST ("transitions: are ordered nearest the original harmony first")
+{
+    const auto options = between ("Gm7", "Cmaj7");
+
+    CHECK (options.size() > 2);
+
+    for (std::size_t i = 1; i < options.size(); ++i)
+        CHECK (! (options[i].family < options[i - 1].family));
+}
+
+TEST ("transitions: voice leading cost is measured for every option")
+{
+    /*  The field exists so that nothing has to *claim* smoothness. What is
+        pinned here is only that it was computed from the last insert into the
+        target, which is what makes it a fact about this instance.
+    */
+    const auto to = chordFrom ("Cmaj7");
+
+    for (const auto& transition : transitionsBetween (chordFrom ("Gm7"), to))
+    {
+        CHECK (transition.voiceLeadingCost >= 0);
+
+        if (! transition.inserts.empty())
+            CHECK (transition.voiceLeadingCost == voiceLeadingCost (transition.inserts.back(), to));
+    }
+}

@@ -188,7 +188,13 @@ turned out to need is in `docs/SOLO_PRACTICE.md`.
   the styles covered. And much of common-practice harmony turns out to be
   key-bound, so the *classical* hint either needs an optional key on the task or
   ships as the key-free subset.
-  So this stays a note rather than a plan, and the way in is **a style at a
+  **Bebop is built, in core only** (`Transitions.h`): `transitionsBetween` with
+  nine devices, the diminished partition theorem as `diminishedRelationTo`, and
+  `canBeApproached` settling the `suspended`/`minorMajor` question above. Not
+  built: the wire, the page, and any marking of what a player plays - which is
+  the harder half, and the half `docs/research/TRANSITIONS.md` part three found
+  has no published pedagogy behind it.
+  The rest stays a note rather than a plan, and the way in is **a style at a
   time, each asked about first**.
 
 - **Metronome jitter.** Not investigated. Every beat time is an origin plus a
@@ -227,6 +233,30 @@ turned out to need is in `docs/SOLO_PRACTICE.md`.
 ## Loose ends
 
 Small, verified, and none of them urgent.
+
+- **Four transition devices are written twice, in `Transitions.cpp` and inline
+  in `Reharmonizer::substitutionsFor`.** The four are the **secondary
+  dominant**, the **chromatic approach dominant**, the **backdoor ii-V** and the
+  **diminished passing chord**; the reharmoniser also has a **chromatic ii-V
+  approach** that `transitionsBetween` does not. A change to any of the four has
+  to be made in both places until this is merged.
+  `CLAUDE.md`'s one-rule-one-copy makes the merge wanted, and it is deliberately
+  not a refactor. Two things are in the way, both of them decisions rather than
+  work. The shapes differ: `substitutionsFor` emits `{ bar's chord, insert }`
+  for three of the four and **replaces the bar outright** for the backdoor and
+  the chromatic ii-V, whereas a `Transition` holds only what goes in the gap. And
+  the device sets differ: routing the reharmoniser through this function would
+  add the altered dominant, the target's own ii-V, the tritone ii-V, the
+  leading-tone diminished, the backdoor dominant alone and *go straight there* to
+  **every bar** in chord practice - and all six would join the pool
+  `recogniseSubstitution` scores against, changing what the app tells a player
+  they have found. That is a change to a shipped screen, so it waits to be
+  asked for.
+  The cheap half, if it is ever wanted without the rest: give `Transition` a
+  flag for whether the bar's chord survives, and have `substitutionsFor` filter
+  `transitionsBetween` down to the five names it offers today. `ReharmonizerTests`
+  pins the two gated predicates (`Backdoor ii-V` present only into a major
+  target, `Diminished passing chord` only across a whole tone), so it is the net.
 
 - **`recogniseSubstitution` does not disambiguate devices, and its tie-break is
   accidental.** The match test is `analysis.score >= writtenScore +
