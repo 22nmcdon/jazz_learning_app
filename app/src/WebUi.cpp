@@ -153,6 +153,9 @@ namespace
             return api::drillAttempt (text (0).c_str(), text (1).c_str(), text (2).c_str(),
                                       number (3), number (4), number (5));
 
+        if (name == "jazzDrillTransitions")
+            return api::drillTransitions (text (0).c_str(), text (1).c_str(), text (2).c_str());
+
         if (name == "jazzDrillHints")
             return api::drillHints (text (0).c_str(), text (1).c_str(), text (2).c_str(),
                                     number (3), number (4), number (5), number (6));

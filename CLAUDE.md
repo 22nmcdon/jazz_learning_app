@@ -97,7 +97,10 @@ Three layers, as separate modules. Do not blur this boundary.
 
 **The wire is five files, one per question it answers** — `ChartApi.cpp`,
 `VoicingApi.cpp`, `CompingApi.cpp`, `SoloApi.cpp`, `DrillApi.cpp` — behind one
-unchanged public header. `src/Wire.h` holds only what **two callers in two different files**
+unchanged public header. A drill's four calls all live in the last of them,
+transitions included: *what can I practise* is one question however many kinds
+of answer it has, which is why the transition **sets** ride on `drillSets`'
+response rather than getting a call of their own. `src/Wire.h` holds only what **two callers in two different files**
 need; a helper one domain uses stays in that domain's file, beside the call
 that wants it.
 
@@ -420,6 +423,24 @@ re-plan something finished or assume something unfinished is done.
   so the app cannot set a task it would refuse to pass. Two invariants carry
   it, in `DrillTests.cpp`: every example or hint offered passes the task it was
   offered for, and every task in every set is satisfiable by the hand it names.
+- **Transitions** — done in core, the wire and the page; **bebop only**, and the
+  next style is asked about first. `Transitions.h`, `drillTransitions` on the
+  wire, a `bebop-transitions` set in the same *What to practise* picker. Read
+  `docs/DRILLS.md` before touching it. The rules: **most inserts never look at
+  the first chord** — eight of the ten are target-anchored, so the honest name
+  for most of it is *approaches to the target*, and only the diminished passing
+  chord and the already-there guard read `from`; **`common` survives every style
+  filter**, because it means *belongs to no vocabulary, offer it whatever was
+  asked for*, and filtering it out took the plain V out of the bebop set;
+  **"already there" is root *and* quality**, since comparing roots alone
+  suppressed `G7` in front of `Gm11 → Cmaj7`; and **nothing is marked**, which is
+  the design — reading a transition needs a reader of *sequences* where
+  `analyseVoicing` reads one attack, and the V/subV shell is provably the same
+  two pitch classes for every target, so the app would be wrong about the
+  commonest device. `diminishedRelationTo` is a **theorem**, checked over all
+  144 pairs, not a heuristic. Four devices are **written twice** — see
+  `docs/HANDOFF.md`, which names them — because merging them changes what chord
+  practice offers.
 - **The named voicing catalogue** (`VoicingCatalogue.h`) — done, and
   deliberately **nine entries rather than fifty**. It is the step after the
   heuristics in the order `docs/DRILLS.md` sets out: rules prune and do not

@@ -189,7 +189,7 @@ turned out to need is in `docs/SOLO_PRACTICE.md`.
   key-bound, so the *classical* hint either needs an optional key on the task or
   ships as the key-free subset.
   **Bebop is built, in core only** (`Transitions.h`): `transitionsBetween` with
-  nine devices, the diminished partition theorem as `diminishedRelationTo`, and
+  ten devices, the diminished partition theorem as `diminishedRelationTo`, and
   `canBeApproached` settling the `suspended`/`minorMajor` question above. Not
   built: the wire, the page, and any marking of what a player plays - which is
   the harder half, and the half `docs/research/TRANSITIONS.md` part three found

@@ -330,7 +330,97 @@ room is set up. What is not: where you got to in a set. That is work, and a set
 coming back open at chord nine of twelve would be the page remembering a
 session rather than a preference.
 
-## Three calls, and what each refuses
+## The other question: two chords, and the way across
+
+The frame asks for a chord and a shape. `Transitions.h` is the other thing a
+drill can ask — *get from `Gm11` to `Fm11`* — and it is in the drill frame
+rather than in chord practice because it has no chart in it either.
+
+**Five of its devices already existed and could not be reached.** They were
+inline in `Reharmonizer::substitutionsFor`, inside its `next != nullptr` block,
+keyed off `next->root()`, and the only way to ask for one was to build a
+`Chart` and name a measure. Line 495's `isMajorish (*next)` — the predicate
+that stops a backdoor being offered into a minor chord — is the research's own
+rule, in this engine the whole time. So most of this was making
+target-anchored rules addressable.
+
+**The finding that shaped the file: most inserts never look at the first
+chord.** `docs/research/TRANSITIONS.md` part two puts it as *"most single-chord
+inserts are pinned to the target and ignore the first chord"*, and it holds for
+eight of the ten devices. The honest name for most of what `transitionsBetween`
+does is *approaches to the target*. Two devices genuinely need both chords: the
+diminished passing chord, whose predicate is a whole tone between the roots,
+and the guard that stops a V being offered in front of a chord that already is
+one.
+
+**That guard was the one real bug, and a test caught it.** It compared roots
+only, so it suppressed `G7` in front of `Gm11 → Cmaj7` — where Gm11, G7,
+Cmaj7 is an ordinary move and one of the first things to show a player. It
+compares root *and* quality now. The reharmoniser's own version is root-only,
+which is defensible there because the bar's chord is the one being replaced;
+here both chords stay.
+
+**And `common` survives every style filter**, which cost a measurement to
+notice. `ReharmStyle::common` means *belongs to no particular vocabulary, offer
+it whatever was asked for*, and `Reharmonizer.cpp` has always filtered that
+way. Filtering it out instead took the plain V out of the bebop set, so
+`Dm7 → Cmaj7` led with a tritone ii-V and never mentioned G7 at all. Two tests
+pin both halves: the plainest device survives every filter, and nothing from
+another vocabulary gets through.
+
+### Two things in here are stronger than the rest
+
+**The diminished partition theorem**, as `diminishedRelationTo`. The three
+diminished-seventh collections are the residue classes mod 3, so for any target
+root `T` the notes `T−1`, `T` and `T+1` are three consecutive residues and fall
+one into each. Every diminished seventh therefore has **exactly one** relation
+to any target: leading-tone, common-tone, or upper neighbour. Checked
+exhaustively over all 144 pairs, because that is the only honest way to hold a
+claim of the form *exactly one, always*. It closes the gap the one primary
+source in that research reported unsolved — Pardo & Birmingham's stepwise rule
+leaves a four-way tie for a chord that does not resolve by step, the
+common-tone diminished being their example.
+
+**The altered dominant into a minor target**, which is the project owner's own
+answer to `Gm11 → Fm11` and the only device here backed by a voicing somebody
+plays. The test measures the reason rather than trusting it: four of
+`C7♯9♯5`'s five notes are already tones of `Fm11`, because the alterations are
+chosen *as* the target's notes — the ♯5 is its ♭3 and the ♯9 is its ♭7. A ♭9
+would be the target's ♭6, which a minor 11th does not contain. Minor targets
+only, so the narrow structural claim is encoded and gospel pedagogy's much
+broader *"altered dominants resolve to minor chords"* is not, since altered
+dominants into major tonics are everywhere in bebop.
+
+### What it does not do, and why that is the design
+
+**Nothing is marked.** The set shows the answers; it says nothing about what
+you played. Two reasons, and neither is effort. Reading a transition needs a
+reader of **sequences** — three successive voicings — where `analyseVoicing`
+reads one attack. And part three of the research establishes that the
+commonest device cannot be named from a rootless voicing at all: the 3rd and
+♭7 of the dominant a fifth above a target are the same two pitch classes as
+those of the dominant a semitone above it, **for every target**, so the target
+chord can never tell a V from its tritone sub. Checked over all twelve. A drill
+that guessed would be wrong about the device a player is most likely to have
+used.
+
+**The reach and the strictness are hidden for a pair**, because neither reaches
+the engine on this call. A control that does nothing is worse than one that is
+missing.
+
+**`TransitionSet` is a different type from `DrillTask`**, which is the same
+call `readLinePlacement` made: four of `DrillTask`'s six fields would be dead
+in a pair, and `tasksWithin` would filter pairs by a hand span that means
+nothing to them — quietly dropping pairs anybody can play.
+
+**Four devices are written twice**, and `docs/HANDOFF.md` carries it as a debt
+with the four names. The merge is wanted, and it is not a refactor:
+`substitutionsFor` keeps the bar's chord for some and replaces the bar for
+others, and routing it through `transitionsBetween` would add six options to
+every bar in chord practice and widen the pool `recogniseSubstitution` scores
+against — changing a shipped screen and what the app tells a player they found.
+
+## Four calls, and what each refuses
 
 `DrillApi.cpp` is the wire's fifth domain file. All three calls are stateless —
 a drill's task is in the question and its verdict is settled by the notes, so
@@ -345,6 +435,17 @@ the solo take stays the one stateful corner of that API.
   and all three cross, because the halves fail for different reasons.
 - **`drillHints (…)`** — what *Show me one* answers, searched rather than looked
   up, filtered through the same `meets` the attempt is marked by.
+- **`drillTransitions (from, to, style)`** — the ways across a pair. Both chords
+  are refused rather than defaulted, for the reason the shape is: *what goes
+  between nothing and nothing* has no answer. An unknown style key **widens
+  rather than empties**, so a newer page keeps working against an older engine —
+  and "common" is not a key, because `ReharmStyle::common` is a tag on a rule
+  rather than a row in `reharmStyles()`.
+
+The transition **sets** ride on `drillSets`' own answer rather than getting a
+call of their own, because that call answers *what can I practise* and these are
+an answer to it. They are a separate array and not more `sets`, so no shell ever
+reads a `shape` off something that has none.
 
 The reach is **clamped rather than refused**, which is the opposite of what
 `numberIn` does to a tick and right for the opposite reason: a tick of 900 is a

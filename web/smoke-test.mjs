@@ -4711,6 +4711,64 @@ try {
     check(`a catalogued hint is credited (${credited})`,
           /Rootless [AB] form/.test(credited) && /Evans|Barron|Levine/.test(credited));
 
+    /*  The transition set, which is the same frame asking the other question:
+        two chords rather than one, and nothing marked. Both settings under
+        *Your hands* are hidden for it, because neither reaches the engine on
+        this call and a control that does nothing is worse than one that is
+        missing. */
+    await drills.selectOption("#drillSet", "bebop-transitions");
+    await drills.waitForFunction(
+      () => /^Get from \S+ to \S+\.$/.test(document.querySelector("#drillAsk").textContent),
+      null, { timeout: 10000 });
+
+    const pairAsk = (await drills.locator("#drillAsk").textContent()).trim();
+
+    check(`a transition set asks for a pair (${pairAsk})`,
+          /^Get from \S+ to \S+\.$/.test(pairAsk));
+    check("the hand and strictness settings are hidden for a pair",
+          await drills.locator("#drillHandsGroup").isHidden()
+            && await drills.locator("#drillLooseGroup").isHidden());
+    check("the next button names what comes next",
+          (await drills.locator("#drillNext").textContent()).trim() === "Next pair");
+
+    //  Show me one, on a pair: the plainest device first, named, with its
+    //  chords written out and a reason beside them.
+    await drills.locator("#showVoicing").click();
+    await drills.waitForFunction(
+      () => !document.querySelector("#drillHintText").hidden
+            && /\S/.test(document.querySelector("#drillHintText").textContent),
+      null, { timeout: 15000 });
+
+    const device = (await drills.locator("#drillHintText").textContent()).trim();
+
+    check(`a transition is offered, named and explained (${device})`,
+          /^Secondary dominant - \S+ \S+ \S+\./.test(device)
+            && /Press again for another of \d+\./.test(device));
+
+    //  Pressing again walks to the next device rather than repeating one.
+    await drills.locator("#showVoicing").click();
+    await drills.waitForFunction(
+      (was) => document.querySelector("#drillHintText").textContent.trim() !== was,
+      device, { timeout: 15000 });
+
+    check("pressing again offers a different device",
+          (await drills.locator("#drillHintText").textContent()).trim() !== device);
+
+    //  Nothing is marked on a pair, which is the design rather than a gap -
+    //  reading one needs a reader of sequences, and the commonest device
+    //  cannot be named rootless at all.
+    check("a pair is not marked", await drills.locator("#drillRead").isHidden());
+
+    //  Back to a voicing set, so the checks below run on the kind of task they
+    //  were written for.
+    await drills.selectOption("#drillSet", "rootless-11ths");
+    await drills.waitForFunction(
+      () => /^Play \S*m11 /.test(document.querySelector("#drillAsk").textContent),
+      null, { timeout: 10000 });
+
+    check("the hand settings come back for a voicing set",
+          !(await drills.locator("#drillHandsGroup").isHidden()));
+
     //  Next means a different chord, and the hand that answered the last one
     //  is not an answer to this one. The text is read *before* the click, or
     //  the thing being waited for is the value already there.

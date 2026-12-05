@@ -2511,7 +2511,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
           <div class="menu-group">
             <span class="menu-title">About</span>
             <div class="colophon">
-              <span>Engine: <code>modules/core_engine</code> - 701 unit tests, no JUCE.</span>
+              <span>Engine: <code>modules/core_engine</code> - 705 unit tests, no JUCE.</span>
               <span id="colophonEngine"></span>
               <span id="colophonFraming"></span>
               <span id="colophonBuild"></span>
@@ -2939,7 +2939,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
             </div>
           </div>
 
-          <div class="menu-group">
+          <div class="menu-group" id="drillHandsGroup">
             <span class="menu-title">Your hands</span>
 
             <div class="menu-field">
@@ -2957,7 +2957,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
             </div>
           </div>
 
-          <div class="menu-group">
+          <div class="menu-group" id="drillLooseGroup">
             <label class="menu-option">
               <input type="checkbox" id="drillLoose">
               Allow the extensions the symbol does not name
@@ -4234,6 +4234,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
    "frameChart", "frameDrills", "chartWrap", "drillWrap", "drillButton", "drillPanel",
    "modeSwitch", "transport", "chartSheet",
    "drillSet", "drillSetNote", "drillReach", "drillReachNote", "drillLoose",
+   "drillHandsGroup", "drillLooseGroup",
    "drillSection", "drillAsk", "drillProgress", "drillRead", "drillVerdict",
    "drillPlayed", "drillSaid", "drillHintText", "drillNext", "drillRestart"].forEach(function (id) {
     el[id] = document.getElementById(id);
@@ -4353,7 +4354,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     "jazzCompTake", "jazzWalkingBass", "jazzImprovisedLine",
     "jazzSoloStartTake", "jazzSoloSetBar", "jazzSoloPlayNote", "jazzSoloEndTake",
     "jazzPracticeReading", "jazzTuneProgress",
-    "jazzDrillSets", "jazzDrillAttempt", "jazzDrillHints"
+    "jazzDrillSets", "jazzDrillAttempt", "jazzDrillHints", "jazzDrillTransitions"
   ];
 
   /** The calls the engine beside this page does not have.
@@ -12271,9 +12272,25 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     chartHead: null    // the tune's head, kept while the drills borrow it
   };
 
+  /** Whether the chosen set asks for a transition rather than a voicing.
+
+      Feature-detected on the data, not on a flag the engine sends: a transition
+      set carries `pairs` where a voicing set carries `tasks`. That is also what
+      lets this page work against an engine too old to know about either - the
+      key is simply absent and the picker has one kind of set in it. */
+  function drillIsTransitions(set) {
+    return !!(set && set.pairs);
+  }
+
+  function drillTasks() {
+    if (!drill.set) return [];
+    return drill.set.pairs || drill.set.tasks || [];
+  }
+
   function drillTask() {
-    if (!drill.set || !drill.set.tasks.length) return null;
-    return drill.set.tasks[Math.min(drill.at, drill.set.tasks.length - 1)] || null;
+    var tasks = drillTasks();
+    if (!tasks.length) return null;
+    return tasks[Math.min(drill.at, tasks.length - 1)] || null;
   }
 
   /** The reach and the looseness, remembered - they are how the room is set
@@ -12297,7 +12314,11 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
       return;
     }
 
-    drill.sets = answer.sets || [];
+    /*  One menu, both kinds. `What to practise` is one question, so a second
+        picker beside it would be the same question asked twice - and the sets
+        differ in what they ask for rather than in what they are for. An engine
+        with no transitions sends no key and the menu is as it was. */
+    drill.sets = (answer.sets || []).concat(answer.transitionSets || []);
     drill.reach = answer.reach;   // clamped there, so the page shows what is true
 
     fillDrillPicker();
@@ -12355,6 +12376,34 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
       return;
     }
 
+    /*  **Your hands and the strictness are about a voicing**, so they are not
+        shown for a pair: neither reaches `jazzDrillTransitions`, and a control
+        that does nothing is worse than one that is missing. The reach still
+        governs the voicing sets, so it is hidden rather than reset. */
+    var transitions = drillIsTransitions(drill.set);
+
+    el.drillHandsGroup.hidden = transitions;
+    el.drillLooseGroup.hidden = transitions;
+    el.drillNext.textContent = transitions ? "Next pair" : "Next chord";
+
+    if (transitions) {
+      el.drillSetNote.textContent = drill.set.summary;
+
+      if (!task) {
+        el.drillAsk.textContent = "That set has no pairs in it.";
+        el.drillProgress.textContent = drill.set.name;
+        showChartHead(drill.set.name, "Drills", "empty");
+        return;
+      }
+
+      el.drillAsk.textContent = "Get from " + task.from + " to " + task.to + ".";
+      el.drillProgress.textContent = drill.set.name + " - " + (drill.at + 1)
+                                   + " of " + drillTasks().length;
+      showChartHead(drill.set.name, "Drills",
+                    (drill.at + 1) + " of " + drillTasks().length);
+      return;
+    }
+
     el.drillSetNote.textContent = drill.set.summary
       + (drill.set.outOfReach
            ? " " + drill.set.outOfReach + (drill.set.outOfReach === 1 ? " chord in" : " chords in")
@@ -12374,10 +12423,10 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
 
     el.drillAsk.textContent = "Play " + task.chord + " as a " + task.shapeName + ".";
     el.drillProgress.textContent = drill.set.name + " - " + (drill.at + 1)
-                                 + " of " + drill.set.tasks.length;
+                                 + " of " + drillTasks().length;
 
     showChartHead(drill.set.name, "Drills",
-                  (drill.at + 1) + " of " + drill.set.tasks.length);
+                  (drill.at + 1) + " of " + drillTasks().length);
   }
 
   function drillReachName(semitones) {
@@ -12398,6 +12447,17 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     var task = drillTask();
 
     if (!task) return;
+
+    /*  **A pair is not marked, and that is the design rather than a gap.**
+        Reading what somebody played between two chords needs a reader of
+        *sequences* - three successive voicings - where `analyseVoicing` reads
+        one attack; and `docs/research/TRANSITIONS.md` part three establishes
+        that the commonest device cannot be named from a rootless voicing at
+        all, since the shell of a V and of its tritone sub are the same two
+        notes for every target. So this set shows the answers and says nothing
+        about the attempt, which is honest, rather than guessing and being
+        wrong about the one device a player is most likely to have used. */
+    if (drillIsTransitions(drill.set)) return;
 
     if (!state.heldNotes.length) {
       el.drillRead.hidden = true;
@@ -12439,10 +12499,68 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
       answer cannot show an Fm11 with one in it. These are filtered through
       the same rule the attempt is marked by, so the app cannot hand over a
       voicing and then mark it wrong. */
+  /** The devices that get from one chord to the other, one press at a time.
+
+      The same shape as `showDrillHint` below and deliberately so: one button,
+      one meaning - *show me one* - and pressing again walks to the next, so
+      the answer is a vocabulary rather than a single move.
+
+      **Text only, where every other "show me one" puts something under the
+      hands.** A transition is a sequence, and sounding one chord of it would be
+      showing a third of the answer while implying it was the whole thing. The
+      page has no scheduler outside the transport, and borrowing one here would
+      put timing in a second place - see `CLAUDE.md` on the click being the only
+      thing that owns it. So the chords are named and the player plays them. */
+  async function showTransition(task) {
+    var answer = await call("jazzDrillTransitions", ["string", "string", "string"],
+                            [task.from, task.to, drill.set.style || ""]);
+
+    if (answer === null || !answer.ok) return;
+
+    el.drillHintText.hidden = false;
+
+    var options = answer.transitions || [];
+
+    if (!options.length) {
+      /*  A real answer rather than an error - but on a pair the catalogue
+          offered it is a disagreement worth saying out loud, the same way an
+          empty hint is for a voicing. A test in `TransitionTests` is what
+          should make this unreachable. */
+      el.drillHintText.textContent = "Nothing this engine knows gets from "
+                                   + task.from + " to " + task.to + ".";
+      return;
+    }
+
+    var key = task.from + ">" + task.to + "/" + options.length;
+
+    drill.shownIndex = drill.shownFor === key
+                         ? (drill.shownIndex + 1) % options.length : 0;
+    drill.shownFor = key;
+
+    var chosen = options[drill.shownIndex];
+
+    /*  A count of zero is a real device and reads as one: *go straight there*
+        is the answer to Dameron's turnaround, and printing an empty chord list
+        would look like a bug. */
+    el.drillHintText.textContent =
+      chosen.name + " - "
+      + (chosen.count ? task.from + " " + chosen.insertText + " " + task.to
+                      : task.from + " straight to " + task.to)
+      + ". " + chosen.explanation
+      + (options.length > 1
+           ? "  Press again for another of " + options.length + "."
+           : "");
+  }
+
   async function showDrillHint() {
     var task = drillTask();
 
     if (!task) return;
+
+    if (drillIsTransitions(drill.set)) {
+      await showTransition(task);
+      return;
+    }
 
     var answer = await call("jazzDrillHints",
                             ["string", "string", "string", "number", "number", "number", "number"],

@@ -474,4 +474,32 @@ std::string drillAttempt (const char* symbol, const char* shapeKey, const char* 
 std::string drillHints (const char* symbol, const char* shapeKey, const char* previousNotesCsv,
                         int allowExtraExtensions, int reachSemitones, int anchorNote, int most);
 
+/** Every way of getting from one chord to another, as JSON.
+
+    The drill frame's other question. The three calls above ask *play this
+    chord in this shape*; this one asks **what goes between these two chords** -
+    and the answer is a list to read rather than a verdict, because nothing here
+    marks anything. See `docs/research/TRANSITIONS.md` for why the marking half
+    is not simply the inverse of this one.
+
+    @param fromSymbol  the chord being left. Several devices never consult it,
+                 which is the research's own headline finding, but it is not
+                 optional: the diminished passing chord is built from *its* root,
+                 and nothing is offered twice when it is already there.
+    @param toSymbol    the chord being reached.
+    @param styleKey    a `reharmStyles()` key. **An unknown key widens rather
+                 than empties**, the same way `Reharmonizer::Options::style`
+                 treats one - so "all", and anything a newer page sends, gets
+                 every device. This is deliberately the reharmoniser's style
+                 list and not a second one.
+
+    Each transition carries the chords it **inserts between** the two, which is
+    an array and not a chord: a count of zero is a real answer, and the count is
+    also what answers a player's *one chord or two* question. `voiceLeadingCost`
+    is measured from the last insert into the target, never claimed by a device,
+    for the reason `VoiceLeadingVerdict` already gives about smoothness being a
+    fact about an instance.
+*/
+std::string drillTransitions (const char* fromSymbol, const char* toSymbol, const char* styleKey);
+
 } // namespace jazz::api

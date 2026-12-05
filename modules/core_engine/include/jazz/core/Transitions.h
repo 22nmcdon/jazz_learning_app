@@ -168,4 +168,50 @@ bool canBeApproached (const ChordSymbol& chord);
 std::vector<Transition> transitionsBetween (const ChordSymbol& from, const ChordSymbol& to,
                                             std::optional<ReharmStyle> style = std::nullopt);
 
+/** One pair to get across. */
+struct TransitionTask
+{
+    ChordSymbol from;
+    ChordSymbol to;
+};
+
+/** A set of pairs, as the drill menu offers them.
+
+    **A different type from `DrillTask`, deliberately.** A transition task has
+    no shape, no reach, no anchor and no strictness - four of `DrillTask`'s six
+    fields would be dead in it, and `tasksWithin` would filter these by a hand
+    span that means nothing here, quietly dropping pairs anybody can play. The
+    project has made this call before: `readLinePlacement` is a different file
+    taking its style as an argument rather than a field on `LineStats`, for the
+    same reason. Where the question differs, the type differs.
+
+    **Which pairs are worth practising is content, so the engine owns it**, the
+    same way `drillSets()` owns which chords are. A shell holding its own list
+    would be a second copy of a judgement that is theory.
+*/
+struct TransitionSet
+{
+    std::string key;       ///< "bebop-transitions", stable; what a shell stores
+    std::string name;      ///< "Bebop transitions"
+    std::string summary;   ///< one line, for the panel
+
+    /** The vocabulary these are answered in, as a `reharmStyles()` key.
+
+        A key rather than a `ReharmStyle`, because `styleFrom` is the only
+        direction that exists and the engine owns the key list anyway - and
+        because "all" is a key with no enum value behind it, which a
+        `ReharmStyle` field could not hold. */
+    std::string styleKey;
+
+    std::vector<TransitionTask> pairs;
+};
+
+/** Every set of pairs there is, in menu order.
+
+    **Each pair is one `transitionsBetween` can answer**, and a test says so:
+    a drill that puts up two chords and then has nothing to show is worse than
+    no drill, which is the rule `canBePlayed` already enforces for voicings.
+*/
+const std::vector<TransitionSet>& transitionSets();
+
 } // namespace jazz::core

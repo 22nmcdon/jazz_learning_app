@@ -315,6 +315,13 @@ std::vector<Transition> transitionsBetween (const ChordSymbol& from, const Chord
                SubstitutionFamily::chromaticMediant });
     }
 
+    /*  **`common` survives every filter**, which is not a detail: it means
+        *belongs to no particular vocabulary, offer it whatever was asked for*,
+        and `Reharmonizer.cpp` has always filtered this way. Dropping it instead
+        took the plain V out of a bebop set - so `Dm7 -> Cmaj7` led with a
+        tritone ii-V and never mentioned G7, which is the one answer a player
+        needs first. Measured on the set, not reasoned about.
+    */
     if (style.has_value())
     {
         const auto wanted = *style;
@@ -322,7 +329,8 @@ std::vector<Transition> transitionsBetween (const ChordSymbol& from, const Chord
         transitions.erase (std::remove_if (transitions.begin(), transitions.end(),
                                            [wanted] (const Transition& transition)
                                            {
-                                               return transition.style != wanted;
+                                               return transition.style != wanted
+                                                   && transition.style != ReharmStyle::common;
                                            }),
                            transitions.end());
     }
@@ -345,6 +353,86 @@ std::vector<Transition> transitionsBetween (const ChordSymbol& from, const Chord
                       });
 
     return transitions;
+}
+
+namespace
+{
+    /*  A pair from two symbols. A symbol in this file that will not parse is a
+        typo here rather than anything a caller did, so it comes out as a pair
+        of the chord it could read - and the test that every pair's chords
+        round-trip is what catches it.
+    */
+    TransitionTask pair (const std::string& from, const std::string& to)
+    {
+        TransitionTask task;
+
+        if (const auto parsed = ChordSymbol::parse (from))
+            task.from = *parsed;
+
+        if (const auto parsed = ChordSymbol::parse (to))
+            task.to = *parsed;
+
+        return task;
+    }
+}
+
+const std::vector<TransitionSet>& transitionSets()
+{
+    static const std::vector<TransitionSet> catalogue = []
+    {
+        std::vector<TransitionSet> built;
+
+        /*  **One set, and the pairs are chosen so that each puts a different
+            device in front of the player** rather than to cover the keys. The
+            devices are the engine's; what this list decides is which questions
+            are worth being asked, which is the same judgement `drillSets()`
+            makes about chords.
+
+            Bebop first because it is the one style where the research, the
+            sourcing and the existing reharmoniser rules all agree - see
+            `docs/research/TRANSITIONS.md`.
+        */
+        TransitionSet bebop;
+
+        bebop.key = "bebop-transitions";
+        bebop.name = "Bebop transitions";
+        bebop.summary = "Two chords, and the ways a bebop player gets across. "
+                        "Nothing is marked here - work it out, then see what the engine knows.";
+        bebop.styleKey = "bebop";
+        bebop.pairs = {
+            //  The ii to the I, where the V is the whole answer.
+            pair ("Dm7", "Cmaj7"),
+
+            //  Not the ii, and the V still belongs between. This is the pair
+            //  that caught the root-versus-quality bug in `alreadyThere`.
+            pair ("Gm7", "Cmaj7"),
+
+            //  A whole tone apart, so the diminished passing chord appears.
+            pair ("Cmaj7", "Dm7"),
+
+            //  Up a minor third between two major 7ths: Tadd Dameron's
+            //  turnaround, where going straight there is the answer and
+            //  anything inserted spoils it.
+            pair ("Cmaj7", "Ebmaj7"),
+
+            //  A major target a fifth up, so the backdoor is on offer beside
+            //  the V - the two ways into a tonic.
+            pair ("Fmaj7", "Cmaj7"),
+
+            //  A minor target, which is where the altered dominant appears.
+            pair ("Am7", "Dm7"),
+
+            //  The pair this feature was specified with, and the owner's own
+            //  answer to it is one of the devices offered.
+            pair ("Gm11", "Fm11")
+        };
+
+        built.push_back (std::move (bebop));
+
+        return built;
+    }();
+
+    return catalogue;
 }
 
 } // namespace jazz::core

@@ -1554,6 +1554,64 @@ TEST ("every answer the wire gives is JSON, on the happy path and the sad one")
     good ("drillAttempt/nothing played", drillAttempt ("Gm11", "rootless", "", 0, 0, 0));
     good ("drillHints", drillHints ("Fm11", "rootless", notes, 0, 16, 0, 4));
     good ("drillHints/bad chord", drillHints ("not a chord", "rootless", "", 0, 0, 0, 0));
+
+    //  Transitions, including both ends refused and a style nobody has heard of.
+    good ("drillTransitions", drillTransitions ("Gm7", "Cmaj7", "bebop"));
+    good ("drillTransitions/no style", drillTransitions ("Gm7", "Cmaj7", ""));
+    good ("drillTransitions/bad from", drillTransitions ("not a chord", "Cmaj7", "bebop"));
+    good ("drillTransitions/bad to", drillTransitions ("Gm7", "not a chord", "bebop"));
+    good ("drillTransitions/unknown style", drillTransitions ("Gm7", "Cmaj7", "klezmer"));
+    good ("drillTransitions/nothing fits", drillTransitions ("Gm7", "Cdim7", "bebop"));
+}
+
+TEST ("transitions cross the wire with their inserts, and an unknown style widens")
+{
+    using namespace jazz::api;
+
+    const auto bebop = drillTransitions ("Gm7", "Cmaj7", "bebop");
+
+    CHECK (contains (bebop, "\"ok\":true"));
+    CHECK (contains (bebop, "\"from\":\"Gm7\""));
+    CHECK (contains (bebop, "\"to\":\"Cmaj7\""));
+    CHECK (contains (bebop, "\"Backdoor ii-V\""));
+
+    //  The inserts are an array *and* a written line, because the dock shows
+    //  the whole move on one line and joining it is not a shell's decision.
+    CHECK (contains (bebop, "\"inserts\":[\"Fm7\",\"Bb7\"]"));
+    CHECK (contains (bebop, "\"insertText\":\"Fm7 Bb7\""));
+    CHECK (contains (bebop, "\"count\":2"));
+
+    //  An unknown key widens rather than empties - the reharmoniser's own rule
+    //  for a style it has never heard of, and the thing that keeps a newer page
+    //  working against an older engine.
+    const auto unknown = drillTransitions ("Gm7", "Cmaj7", "klezmer");
+    const auto everything = drillTransitions ("Gm7", "Cmaj7", "all");
+
+    CHECK (unknown == everything);
+
+    //  And the plainest device survives the bebop filter, because `common`
+    //  means "offer it whatever was asked for". A bebop set without G7 in it
+    //  would be missing the first thing to teach.
+    CHECK (contains (bebop, "\"Secondary dominant\""));
+
+    /*  And "common" is not one of those keys, which is the subtlety worth
+        pinning rather than discovering twice. `ReharmStyle::common` means
+        *belongs to no particular vocabulary, offer it whatever was asked for* -
+        it is a tag on a rule, so `reharmStyles()` has no row for it and
+        `styleFrom` answers it with nothing. On the wire it therefore widens
+        exactly like an unknown key. The narrowing that `common` *does* do is
+        reachable only from the enum, and `TransitionTests` covers it there. */
+    CHECK (drillTransitions ("Gm7", "Cmaj7", "common") == everything);
+
+    //  A target nothing can be offered into is an empty list, not an error.
+    const auto none = drillTransitions ("Gm7", "Cdim7", "bebop");
+
+    CHECK (contains (none, "\"ok\":true"));
+    CHECK (contains (none, "\"transitions\":[]"));
+
+    //  And a chord symbol that will not parse is refused at either end.
+    CHECK (contains (drillTransitions ("nope", "Cmaj7", ""), "\"error\""));
+    CHECK (contains (drillTransitions ("Gm7", "nope", ""), "\"error\""));
 }
 
 TEST ("a bar's chords cross the wire as flat text, and a bare symbol still works")

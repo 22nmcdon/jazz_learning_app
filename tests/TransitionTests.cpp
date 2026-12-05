@@ -360,23 +360,35 @@ TEST ("transitions: style filters without emptying the list")
 {
     const auto everything = between ("Gm7", "Cmaj7");
     const auto bebop = between ("Gm7", "Cmaj7", ReharmStyle::bebop);
+    const auto modal = between ("Gm7", "Cmaj7", ReharmStyle::modal);
 
     CHECK (! everything.empty());
     CHECK (! bebop.empty());
-    CHECK (bebop.size() < everything.size());
+    CHECK (! modal.empty());
 
-    for (const auto& transition : bebop)
-        CHECK (transition.style == ReharmStyle::bebop);
-
-    /*  `common` means "belongs to no particular vocabulary", not "no filter" -
-        the distinction `Reharmonizer.h` documents at length. So asking for
-        common gets the plain devices only, and the secondary dominant is one.
+    /*  **`common` is never filtered out**, whatever vocabulary was asked for -
+        it means "belongs to no particular one", which `Reharmonizer.h`
+        documents and `Reharmonizer.cpp` has always implemented. Getting this
+        wrong took the plain V out of the bebop set, so both halves are pinned:
+        the plainest device survives every filter...
     */
-    const auto common = between ("Gm7", "Cmaj7", ReharmStyle::common);
+    CHECK (find (bebop, "Secondary dominant") != nullptr);
+    CHECK (find (modal, "Secondary dominant") != nullptr);
 
-    CHECK (! common.empty());
-    CHECK (find (common, "Secondary dominant") != nullptr);
-    CHECK (find (common, "Backdoor ii-V") == nullptr);
+    //  ...and nothing of another vocabulary gets through.
+    for (const auto& transition : bebop)
+        CHECK (transition.style == ReharmStyle::bebop
+               || transition.style == ReharmStyle::common);
+
+    /*  Nothing here is tagged modal, so asking for modal is the narrowest this
+        can get: the common devices and nothing else. That it is not *empty* is
+        the point of the rule.
+    */
+    for (const auto& transition : modal)
+        CHECK (transition.style == ReharmStyle::common);
+
+    CHECK (modal.size() < everything.size());
+    CHECK (find (modal, "Backdoor ii-V") == nullptr);
 }
 
 TEST ("transitions: are ordered nearest the original harmony first")
@@ -403,5 +415,136 @@ TEST ("transitions: voice leading cost is measured for every option")
 
         if (! transition.inserts.empty())
             CHECK (transition.voiceLeadingCost == voiceLeadingCost (transition.inserts.back(), to));
+    }
+}
+
+TEST ("transitions: every pair in every set is one the engine can answer")
+{
+    /*  The invariant that matches the drill frame's own: a task nobody can do
+        is worse than no task. Here that means a pair the engine has nothing to
+        say about - two chords put on the stand with an empty answer behind
+        them, which reads as a bug and is a content mistake.
+    */
+    CHECK (! transitionSets().empty());
+
+    for (const auto& set : transitionSets())
+    {
+        CHECK (! set.key.empty());
+        CHECK (! set.name.empty());
+        CHECK (! set.summary.empty());
+        CHECK (! set.pairs.empty());
+
+        // The style a set is answered in has to be one the engine offers, or
+        // the menu names a vocabulary that filters to nothing.
+        const auto& styles = reharmStyles();
+        const auto known = std::find_if (styles.begin(), styles.end(),
+                                         [&set] (const ReharmStyleDefinition& style)
+                                         {
+                                             return style.key == set.styleKey;
+                                         });
+
+        CHECK (known != styles.end());
+
+        const auto style = styleFrom (set.styleKey);
+
+        for (const auto& task : set.pairs)
+        {
+            /*  A symbol mistyped in the catalogue parses as something else or
+                not at all, and either way the pair stops being the question it
+                was meant to be. Round-tripping both ends catches it.
+            */
+            const auto fromText = task.from.toString();
+            const auto toText = task.to.toString();
+
+            CHECK (! fromText.empty());
+            CHECK (! toText.empty());
+            CHECK (ChordSymbol::parse (fromText).has_value());
+            CHECK (ChordSymbol::parse (toText).has_value());
+
+            // The pair is not the same chord twice, which would have nothing
+            // to cross.
+            CHECK (! (task.from.root() == task.to.root()
+                      && task.from.quality() == task.to.quality()));
+
+            // And the set's own style has something to say about it, which is
+            // the invariant proper - filtered, because that is how the page
+            // will ask.
+            CHECK (! transitionsBetween (task.from, task.to, style).empty());
+        }
+    }
+}
+
+TEST ("transitions: every device the engine knows is reachable from the catalogue")
+{
+    /*  A content invariant rather than a correctness one, and the same shape as
+        `CLAUDE.md`'s rule about an enum value no record carries: a device the
+        catalogue can never put in front of anybody is a device nobody will see,
+        so either the set wants another pair or the device wants removing.
+
+        The universe is swept rather than typed, so adding a device to
+        `transitionsBetween` makes this fail until a pair reaches it - which is
+        the reminder, not a chore.
+    */
+    const std::vector<std::string> qualities { "maj7", "m7", "7", "m7b5", "dim7", "+",
+                                               "7sus4", "mMaj7", "11", "m11" };
+    const std::vector<std::string> roots { "C", "Db", "D", "Eb", "E", "F",
+                                           "Gb", "G", "Ab", "A", "Bb", "B" };
+    std::set<std::string> everyDevice;
+
+    for (const auto& fromQuality : qualities)
+    {
+        for (const auto& toQuality : qualities)
+        {
+            for (const auto& root : roots)
+            {
+                const auto from = ChordSymbol::parse ("C" + fromQuality);
+                const auto to = ChordSymbol::parse (root + toQuality);
+
+                if (! from.has_value() || ! to.has_value())
+                    continue;
+
+                for (const auto& transition : transitionsBetween (*from, *to))
+                    everyDevice.insert (transition.name);
+            }
+        }
+    }
+
+    CHECK (everyDevice.size() == 10);
+
+    std::set<std::string> reachable;
+
+    for (const auto& set : transitionSets())
+        for (const auto& task : set.pairs)
+            for (const auto& transition : transitionsBetween (task.from, task.to,
+                                                              styleFrom (set.styleKey)))
+                reachable.insert (transition.name);
+
+    for (const auto& device : everyDevice)
+        if (reachable.count (device) == 0)
+            CHECK_EQ (device, std::string ("reachable from some pair in the catalogue"));
+
+    CHECK (reachable.size() == everyDevice.size());
+}
+
+TEST ("transitions: the plainest answer leads, whatever the pair")
+{
+    /*  Pedagogy pinned as a property. The ordering is family-then-difficulty,
+        and the secondary dominant is the safest member of the nearest family,
+        so it should open every pair that can take one. Getting the style filter
+        wrong hid exactly this: `Dm7 -> Cmaj7` led with a tritone ii-V and never
+        mentioned G7 at all.
+    */
+    for (const auto& set : transitionSets())
+    {
+        for (const auto& task : set.pairs)
+        {
+            const auto options = transitionsBetween (task.from, task.to,
+                                                     styleFrom (set.styleKey));
+
+            CHECK (! options.empty());
+
+            if (canBeApproached (task.to))
+                CHECK_EQ (options.front().name, std::string ("Secondary dominant"));
+        }
     }
 }

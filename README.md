@@ -29,7 +29,7 @@ all — see *Platform Notes* in [`CLAUDE.md`](CLAUDE.md).
 | `web` | **The user interface.** One page, served on the web and hosted by the app, plus the WebAssembly build, the offline worker and the smoke test that drives the built page. | engine API (as JSON) |
 | `app` | Platform shell: a webview showing `web/`, plus MIDI devices, the audio device and its electric piano, and file reading. | engine API, JUCE |
 | `assets` | What both shells need as files: the band's recorded instruments, and pdf.js. The app compiles these into its binary; `web/build.sh` copies them next to the page. | nothing |
-| `tests` | Engine unit tests (701), no JUCE, no third-party framework. | core engine, engine API |
+| `tests` | Engine unit tests (705), no JUCE, no third-party framework. | core engine, engine API |
 
 The core engine links no JUCE at all — that boundary is what keeps a future AUv3/VST3
 target possible without a rewrite, and the build enforces it (see below).
@@ -1255,8 +1255,26 @@ leads on a Gm11 and is not offered for a strict Dm7, because it sounds a 9th tha
 symbol does not name. Nine rather than fifty on purpose: the bar for an entry is a
 source somebody can check.
 
+### And two chords, with the way across
+
+The same frame asks the other question: **get from `Gm11` to `Fm11`**. Pick *Bebop
+transitions* under *Drills* and it puts up a pair; work it out at the keyboard, then
+press *Show me one* and it names a device, writes out the chords and says why it
+works. Press again for the next — ten of them, from the plain V through the tritone
+ii-V and the backdoor to Tadd Dameron's answer, which is to play nothing at all and
+go straight there.
+
+**Nothing is marked here, and that is deliberate.** Reading a transition needs a
+reader of sequences rather than of one attack — and the commonest device cannot be
+named from a rootless voicing at all, because the two notes that matter in a V are
+the same two notes as in its tritone substitute, for every target. So the set shows
+you the answers rather than guessing at yours and being wrong about the one you most
+likely played.
+
 The reasoning, the four wrong versions of the rule and what killed each are in
-[`docs/DRILLS.md`](docs/DRILLS.md).
+[`docs/DRILLS.md`](docs/DRILLS.md); the research behind the transitions, including
+what it does **not** cover, is in
+[`docs/research/TRANSITIONS.md`](docs/research/TRANSITIONS.md).
 
 ## What you have been practising
 

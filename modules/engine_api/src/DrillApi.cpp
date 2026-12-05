@@ -13,6 +13,7 @@
 #include "Wire.h"
 
 #include "jazz/core/Drill.h"
+#include "jazz/core/Transitions.h"
 
 #include <string>
 #include <vector>
@@ -110,6 +111,33 @@ std::string drillSets (int reachSemitones)
                                        + ",\"shape\":" + quoted (practiseTypeKey (task.shape))
                                        + ",\"shapeName\":" + quoted (voicingTypeName (task.shape))
                                        + ",\"anchor\":" + std::to_string (task.anchorNote) + "}";
+                              })
+                            + "}";
+                   })
+                 /*  **The transition sets ride on this call rather than getting
+                     one of their own**, because this call answers "what can I
+                     practise" and these are an answer to it. A shell builds one
+                     menu from both, and an older shell that does not know the
+                     key ignores it - which is also how a page can
+                     feature-detect the whole feature on the data rather than on
+                     a call's name.
+
+                     They are a separate array and not more `sets`, because a
+                     transition task has no shape and no reach: folding them in
+                     would mean a shell reading `shape` off something that has
+                     none. `TransitionSet`'s own comment has the argument. */
+                 + ",\"transitionSets\":"
+                 + jsonArray (core::transitionSets(), [] (const TransitionSet& set)
+                   {
+                       return "{\"key\":" + quoted (set.key)
+                            + ",\"name\":" + quoted (set.name)
+                            + ",\"summary\":" + quoted (set.summary)
+                            + ",\"style\":" + quoted (set.styleKey)
+                            + ",\"pairs\":"
+                            + jsonArray (set.pairs, [] (const TransitionTask& task)
+                              {
+                                  return "{\"from\":" + quoted (task.from.toString())
+                                       + ",\"to\":" + quoted (task.to.toString()) + "}";
                               })
                             + "}";
                    })
@@ -218,6 +246,58 @@ std::string drillHints (const char* symbol, const char* shapeKey, const char* pr
                                         + ",\"about\":" + quoted (hint.named->summary));
 
                        return json;
+                   }) + "}");
+}
+
+std::string drillTransitions (const char* fromSymbol, const char* toSymbol, const char* styleKey)
+{
+    const auto from = ChordSymbol::parse (fromSymbol != nullptr ? fromSymbol : "");
+    const auto to = ChordSymbol::parse (toSymbol != nullptr ? toSymbol : "");
+
+    /*  Both chords are refused rather than defaulted, for the reason
+        `drillAttempt` refuses a shape: "what goes before Cmaj7" has an answer,
+        but "what goes between nothing and nothing" does not, and inventing
+        either end would be the app making up the exercise it then teaches.
+    */
+    if (! from.has_value())
+        return hold (jsonError (std::string ("Not a chord symbol: ")
+                                + (fromSymbol != nullptr ? fromSymbol : "")));
+
+    if (! to.has_value())
+        return hold (jsonError (std::string ("Not a chord symbol: ")
+                                + (toSymbol != nullptr ? toSymbol : "")));
+
+    /*  `styleFrom` answers "all" and anything it has never heard of with
+        nothing at all, which `transitionsBetween` reads as no filter. A key
+        from a newer page therefore widens the list rather than emptying it -
+        the rule the reharmoniser's own style menu already follows.
+    */
+    const auto style = core::styleFrom (styleKey != nullptr ? styleKey : "");
+    const auto transitions = core::transitionsBetween (*from, *to, style);
+
+    return hold ("{\"ok\":true,\"from\":" + quoted (from->toString())
+                 + ",\"to\":" + quoted (to->toString())
+                 + ",\"transitions\":"
+                 + jsonArray (transitions, [] (const core::Transition& transition)
+                   {
+                       return "{\"name\":" + quoted (transition.name)
+                            + ",\"inserts\":"
+                            + jsonArray (transition.inserts, [] (const ChordSymbol& chord)
+                              {
+                                  return quoted (chord.toString());
+                              })
+                            /*  Written out as well as listed, because the dock
+                                shows the whole move as one line and a shell
+                                joining an array is a shell with an opinion
+                                about the separator. */
+                            + ",\"insertText\":" + quoted (transition.insertText())
+                            + ",\"count\":" + std::to_string (transition.inserts.size())
+                            + ",\"explanation\":" + quoted (transition.explanation)
+                            + ",\"family\":" + quoted (core::familyName (transition.family))
+                            + ",\"difficulty\":" + quoted (core::difficultyName (transition.difficulty))
+                            + ",\"style\":" + quoted (core::styleName (transition.style))
+                            + ",\"travel\":" + std::to_string (transition.voiceLeadingCost)
+                            + "}";
                    }) + "}");
 }
 
