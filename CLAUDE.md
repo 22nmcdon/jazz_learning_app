@@ -362,6 +362,14 @@ re-plan something finished or assume something unfinished is done.
   noticing substitutions the player actually found, and noticing is its whole
   job; and not the plans, for the family-versus-style reason above. See
   `Reharmonizer.h`.
+  **And when two readings score the same, both are named.** Two candidates
+  spelling the same notes tie, and keeping the first was a policy nobody chose;
+  `alsoSpells` carries every other **chord** at that score — by chord and not by
+  device, because one chord under two rules' names is one fact. A measured 35 of
+  those ties are real, and they are the collisions
+  `docs/research/TRANSITIONS.md` part three predicted. The lead is a display
+  choice now rather than a hidden one, and `applySubstitution` still picks one
+  because applying needs a choice where naming does not.
 - **Solo practice** (line analysis, take scoring, walking-bass reading) — done.
   Read `docs/SOLO_PRACTICE.md` before touching `LineAnalyzer`. The rules:
   **a chord in a line is read as a chord, and nothing new reads it** —
@@ -441,9 +449,10 @@ re-plan something finished or assume something unfinished is done.
   voicing a semitone off is often another valid device. **Segmenting is the
   page's**, and the drill frame has no clock on purpose, so a two-chord answer
   is a press rather than a gap heuristic. `diminishedRelationTo` is a **theorem**, checked over all
-  144 pairs, not a heuristic. Four devices are **written twice** — see
-  `docs/HANDOFF.md`, which names them — because merging them changes what chord
-  practice offers.
+  144 pairs, not a heuristic. **`substitutionsFor` asks
+  `transitionsBetween`** rather than keeping copies, so a change here changes
+  chord practice's bar dialog too: nothing to insert is skipped, one chord
+  splits the bar, two replace it.
 - **The named voicing catalogue** (`VoicingCatalogue.h`) — done, and
   deliberately **nine entries rather than fifty**. It is the step after the
   heuristics in the order `docs/DRILLS.md` sets out: rules prune and do not

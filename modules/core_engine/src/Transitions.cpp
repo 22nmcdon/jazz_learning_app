@@ -245,6 +245,23 @@ std::vector<Transition> transitionsBetween (const ChordSymbol& from, const Chord
                ReharmStyle::bebop,
                SubstitutionFamily::dominantFunction });
 
+        /*  **Not the tritone ii-V above, and the two are easy to confuse.**
+            That one is the ii-V *of* the chord a semitone above the target -
+            m7 at +8 with its dominant at +1. This is the whole ii-V bodily
+            transposed a semitone up from the target's own, so both chords slide
+            down a semitone together: m7 at +1 with its dominant at +6.
+
+            It came here from `Reharmonizer::substitutionsFor`, which had it and
+            this file did not - the merge that made the two agree ran in both
+            directions. */
+        add ({ "Chromatic ii-V approach",
+               { minorSeventh (semitoneAbove), dominant (toPitchClass (target + 6)) },
+               "The target's own ii-V, moved up a semitone, so both chords slide down together "
+               "into " + to.toString() + " instead of resolving to it.",
+               SubstitutionDifficulty::advanced,
+               ReharmStyle::bebop,
+               SubstitutionFamily::passingChord });
+
         add ({ diminishedRelationName (DiminishedRelation::dominantFamily),
                { diminishedSeventh (toPitchClass (target + 11)) },
                "The diminished seventh built on the note below " + to.toString()

@@ -4840,6 +4840,40 @@ try {
     check("and the chart with it",
           (await drills.locator("#systems .bar").count()) > 0);
 
+    /*  **A spotted substitution names every chord the notes spell.** The panel
+        had no browser coverage at all, and this is the branch that only fires
+        on a tie - the least likely to be noticed if it broke.
+
+        Eb G Bb Db over a C7 bar heading for Fmaj7 is the backdoor dominant and
+        the leading-tone diminished at once. The engine used to pick one
+        silently by whichever rule came first; both have to appear. */
+    await drills.locator("#chartButton").click();
+    await drills.locator("#editToggle").click();
+    await drills.fill("#progression", "| C7 | Fmaj7 |");
+    await drills.dispatchEvent("#progression", "input");
+    await drills.waitForFunction(
+      () => (document.querySelectorAll("#systems .bar") || []).length === 2,
+      null, { timeout: 10000 });
+
+    await drills.locator("#chartButton").click();
+    await drills.locator("#systems .bar").first().click();
+    if (await drills.locator("#chordDialog[open]").count()) await drills.locator("#dialogClose").click();
+
+    for (const note of [51, 55, 58, 61]) {
+      await drills.locator(`#keyboard .key[data-note="${note}"]`).click();
+    }
+
+    await drills.waitForFunction(
+      () => !document.querySelector("#spotted").hidden
+            && /\S/.test(document.querySelector("#spottedText").textContent),
+      null, { timeout: 15000 });
+
+    const spotted = (await drills.locator("#spottedText").textContent()).trim();
+
+    check(`a substitution is spotted (${spotted.slice(0, 80)})`, /That is \S/.test(spotted));
+    check("and both chords the notes spell are named",
+          /also/.test(spotted) && /bass tells them apart/.test(spotted));
+
     await drills.close();
   }
 

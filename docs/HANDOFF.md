@@ -240,59 +240,30 @@ turned out to need is in `docs/SOLO_PRACTICE.md`.
 
 Small, verified, and none of them urgent.
 
-- **Four transition devices are written twice, in `Transitions.cpp` and inline
-  in `Reharmonizer::substitutionsFor`.** The four are the **secondary
-  dominant**, the **chromatic approach dominant**, the **backdoor ii-V** and the
-  **diminished passing chord**; the reharmoniser also has a **chromatic ii-V
-  approach** that `transitionsBetween` does not. A change to any of the four has
-  to be made in both places until this is merged.
-  `CLAUDE.md`'s one-rule-one-copy makes the merge wanted, and it is deliberately
-  not a refactor. Two things are in the way, both of them decisions rather than
-  work. The shapes differ: `substitutionsFor` emits `{ bar's chord, insert }`
-  for three of the four and **replaces the bar outright** for the backdoor and
-  the chromatic ii-V, whereas a `Transition` holds only what goes in the gap. And
-  the device sets differ: routing the reharmoniser through this function would
-  add the altered dominant, the target's own ii-V, the tritone ii-V, the
-  leading-tone diminished, the backdoor dominant alone and *go straight there* to
-  **every bar** in chord practice - and all six would join the pool
-  `recogniseSubstitution` scores against, changing what the app tells a player
-  they have found. That is a change to a shipped screen, so it waits to be
-  asked for.
-  The cheap half, if it is ever wanted without the rest: give `Transition` a
-  flag for whether the bar's chord survives, and have `substitutionsFor` filter
-  `transitionsBetween` down to the five names it offers today. `ReharmonizerTests`
-  pins the two gated predicates (`Backdoor ii-V` present only into a major
-  target, `Diminished passing chord` only across a whole tone), so it is the net.
-
-- **`recogniseSubstitution` does not disambiguate devices, and its tie-break is
-  accidental.** The match test is `analysis.score >= writtenScore +
-  minimumImprovement` against `VoicingAnalyzer::analyse`, which is a pitch-class
-  reading — so two substitutions whose replacement chord spells the same notes
-  score **identically**. `best` is replaced only on `analysis.score >
-  best->score`, so the **first candidate wins**, and the order is
-  `substitutionsFor`'s sort: family ascending, then difficulty, then
-  voice-leading cost. The effect is that on a collision the engine reports the
-  nearest-family, safest, smoothest device.
-  It is not wrong today — `SubstitutionFamily`'s ordering is deliberate and
-  documented nearest-to-furthest, so the tie lands somewhere sensible. What it is
-  not is **chosen**: nothing in the code says that is the policy.
-  `docs/research/TRANSITIONS.md` part three supplies both the argument and the
-  precedent, and it is the one grade-(a) source in that whole file: Pardo &
-  Birmingham hit the same problem in MIDI chord labelling, found that
-  tie-breaking *lowered* accuracy on three of their excerpts, and showed their
-  prior-probability rule picking major over minor regardless of key — "a prior
-  disguised as a decision", which is exactly what family order is here. Their own
-  grading divides the point among multiple answers rather than forcing one.
-  Two things follow, neither of them urgent. The honest fix is to **name every
-  survivor** rather than pick, which `RecognisedSubstitution` cannot express
-  today — it holds one `Substitution` and one `ChordSymbol`. **There is a worked
-  precedent for that shape in this repository now**: `TransitionReading` holds a
-  vector plus a function flag for exactly this reason, so the single-bar version
-  is a matter of following it rather than designing it. And some collisions
-  are **provably** unresolvable: the 3rd and ♭7 of the dominant a fifth above a
-  target are the same two pitch classes as those of the dominant a semitone
-  above it, for every target, so a rootless shell can never be told apart by the
-  target chord. Checked over all twelve.
+- ~~**`recogniseSubstitution`'s tie-break is accidental.**~~ **Fixed.** It kept
+  only the first candidate at the best score, so on a collision the engine
+  reported the nearest-family, safest, smoothest device — a defensible outcome
+  arrived at by accident, since nothing said it was the policy. It now carries
+  every *distinct chord* at that score in `alsoSpells`, and the page names them
+  all.
+  **The sweep that justified it is the part worth keeping**, because it turned a
+  theoretical worry into a measurement. Over ten bars and a few hundred
+  voicings: **66 ties, of which 35 are on genuinely different chords** — `Am6`
+  against `D7`, `Eb7` against `Edim7`, `C9sus4` against `Gm7`, `C7♯5` against
+  `G♭7`. Every one of those is a collision `docs/research/TRANSITIONS.md` part
+  three predicted, so the research's enumeration checks out against this
+  engine.
+  **The other 31 are why the deduplication is by chord and not by device**: one
+  chord wearing two rules' names, `Eb7` as both the backdoor dominant and the
+  first chord of the backdoor ii-V. Reporting that twice would make the reading
+  noisier without making it truer — which rule files a chord is the app's
+  business, and a second *chord* is the finding.
+  Still true, and now stated rather than hidden: **the lead is a display
+  choice**, by family then difficulty; and some collisions are **provably**
+  unresolvable, since the 3rd and ♭7 of the dominant a fifth above a target are
+  the same two pitch classes as those of the dominant a semitone above it, for
+  every target. `applySubstitution` must still pick one, because applying needs
+  a choice even where naming does not.
 
 - **`ChordIdentifier::identify()` takes a voicing and nothing else.** It is the
   one place in the app that genuinely faces the F9sus4-or-Fm11 ambiguity, and

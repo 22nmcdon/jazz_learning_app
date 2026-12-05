@@ -1,5 +1,7 @@
 #include "jazz/core/Reharmonizer.h"
 
+#include "jazz/core/Transitions.h"
+
 #include "jazz/core/VoicingAnalyzer.h"
 
 #include <algorithm>
@@ -155,11 +157,6 @@ namespace
     ChordSymbol halfDiminished (PitchClass root)
     {
         return ChordSymbol::build (root, ChordQuality::halfDiminished, SeventhType::minor);
-    }
-
-    ChordSymbol diminishedSeventh (PitchClass root)
-    {
-        return ChordSymbol::build (root, ChordQuality::diminished, SeventhType::diminished);
     }
 
     /** Names the notes two chords have in common, e.g. "C and G".
@@ -492,18 +489,13 @@ std::vector<Substitution> Reharmonizer::substitutionsFor (const Chart& chart, in
                ReharmStyle::modal,
                SubstitutionFamily::extension });
 
-        if (next != nullptr && isMajorish (*next)
-            && toPitchClass (next->root() - chord.root()) == 5)
-        {
-            add ({ "Backdoor ii-V",
-                   { minorSeventh (toPitchClass (next->root() + 5)),
-                     dominant (toPitchClass (next->root() + 10)) },
-                   "Approaches the target from a whole tone below instead of from its own V. The b7 "
-                   "of the backdoor dominant falls to the 3rd of the target chord.",
-                   SubstitutionDifficulty::advanced,
-                   ReharmStyle::bebop,
-                   SubstitutionFamily::dominantFunction });
-        }
+        /*  The backdoor ii-V was here, gated on the bar being a dominant a
+            fourth below a major target. It comes from `transitionsBetween` now
+            like the rest, where the gate is just *the target is major* - which
+            is the predicate about the device rather than about the bar: the b7
+            of the backdoor dominant falls to the target's 3rd whatever precedes
+            it. See `docs/DRILLS.md`.
+        */
     }
 
     if (isMajorish (chord))
@@ -634,53 +626,48 @@ std::vector<Substitution> Reharmonizer::substitutionsFor (const Chart& chart, in
                SubstitutionFamily::modalInterchange });
     }
 
+    /*  **Everything that is really about the *next* chord comes from one
+        place.** Five rules used to be written out here as well as in
+        `Transitions.cpp` - the secondary dominant, the chromatic approach
+        dominant, the chromatic ii-V, the diminished passing chord and the
+        backdoor - all of them keyed off `next->root()`, which is what gave them
+        away: they are approaches to a target wearing a bar's clothing.
+        `CLAUDE.md`'s rule is one rule, one copy, and a drill has no `Chart` to
+        pass, so the rules live in `transitionsBetween` and this asks it.
+
+        **No style filter is passed**, because the difficulty-and-style pass
+        below already does it and keeps `common` the same way. One filter, not
+        two.
+
+        The mapping back is exact rather than approximate, which is why this is
+        a merge and not a rewrite:
+
+        - **nothing to insert** is skipped. *Go straight there* has no chords in
+          it, and replacing the bar with itself is not a substitution.
+        - **one chord** splits the bar: the original keeps the first half and the
+          insert takes the second. That is what all three one-chord rules did
+          here before.
+        - **two chords** replace the bar outright, because three chords in one
+          bar is more than it will hold. That is what both two-chord rules did.
+    */
     if (next != nullptr)
     {
-        const auto secondaryDominantRoot = toPitchClass (next->root() + 7);
-
-        if (secondaryDominantRoot != chord.root())
+        for (const auto& transition : transitionsBetween (chord, *next))
         {
-            add ({ "Secondary dominant",
-                   { chord, dominant (secondaryDominantRoot) },
-                   "Take the second half of the bar with the V7 of the next chord - the strongest "
-                   "way to point at where the progression is going.",
-                   SubstitutionDifficulty::safe,
-                   ReharmStyle::common,
-                   SubstitutionFamily::dominantFunction });
-        }
+            if (transition.inserts.empty())
+                continue;
 
-        add ({ "Chromatic approach dominant",
-               { chord, dominant (toPitchClass (next->root() + 1)) },
-               "A dominant a semitone above the target slides down into it; the same motion as a "
-               "tritone substitution, used as a passing chord.",
-               SubstitutionDifficulty::advanced,
-               ReharmStyle::bebop,
-               SubstitutionFamily::passingChord });
+            auto replacement = transition.inserts;
 
-        add ({ "Chromatic ii-V approach",
-               { minorSeventh (toPitchClass (next->root() + 1)),
-                 dominant (toPitchClass (next->root() + 6)) },
-               "A whole ii-V a semitone above the next chord, sliding down into it. This one replaces "
-               "the bar outright, so use it where the bar was only marking time.",
-               SubstitutionDifficulty::advanced,
-               ReharmStyle::bebop,
-               SubstitutionFamily::passingChord });
+            if (replacement.size() == 1)
+                replacement.insert (replacement.begin(), chord);
 
-        // A diminished chord fills the gap when the roots move by a whole tone.
-        if (toPitchClass (next->root() - chord.root()) == 2)
-        {
-            // Rising into the next chord, so it is spelled sharp: C#dim7
-            // between Cmaj7 and Dm7, not Dbdim7.
-            const auto passing = diminishedSeventh (toPitchClass (chord.root() + 1))
-                                     .withAccidental (Accidental::sharps);
-            add ({ "Diminished passing chord",
-                   { chord, passing },
-                   "Walks the bass chromatically into " + next->toString()
-                       + ". It shares four notes with the secondary dominant of that chord, so it "
-                         "pulls the same way while keeping the line stepwise.",
-                   SubstitutionDifficulty::safe,
-                   ReharmStyle::bebop,
-                   SubstitutionFamily::passingChord });
+            add ({ transition.name,
+                   std::move (replacement),
+                   transition.explanation,
+                   transition.difficulty,
+                   transition.style,
+                   transition.family });
         }
     }
 
@@ -1115,6 +1102,15 @@ std::optional<RecognisedSubstitution> recogniseSubstitution (const Voicing& voic
     const Reharmonizer reharmonizer { options };
     std::optional<RecognisedSubstitution> best;
 
+    /*  Every reading at the best score, in the order `substitutionsFor` gives -
+        collected rather than reduced as we go, because two candidates spelling
+        the same notes score identically and keeping only the first was the
+        accidental tie-break this exists to replace. See
+        `RecognisedSubstitution::alsoSpells`.
+    */
+    std::vector<std::pair<Substitution, ChordSymbol>> atBest;
+    auto bestScore = -1;
+
     for (const auto& substitution : reharmonizer.substitutionsFor (chart, measureIndex))
     {
         for (const auto& candidate : substitution.replacement)
@@ -1129,9 +1125,44 @@ std::optional<RecognisedSubstitution> recogniseSubstitution (const Voicing& voic
             if (! analysis.matchesChord || analysis.score < writtenScore + minimumImprovement)
                 continue;
 
-            if (! best.has_value() || analysis.score > best->score)
-                best = RecognisedSubstitution { substitution, candidate, analysis.score, writtenScore };
+            if (analysis.score > bestScore)
+            {
+                bestScore = analysis.score;
+                atBest.clear();
+            }
+
+            if (analysis.score == bestScore)
+                atBest.emplace_back (substitution, candidate);
         }
+    }
+
+    if (atBest.empty())
+        return best;
+
+    best = RecognisedSubstitution { atBest.front().first, atBest.front().second,
+                                    bestScore, writtenScore };
+
+    /*  **Deduplicated by chord**, which is the distinction the sweep forced:
+        one chord offered by two rules is one fact, and reporting it twice would
+        make the reading noisier without making it truer. A second *chord* is
+        the ambiguity worth saying out loud.
+    */
+    for (std::size_t i = 1; i < atBest.size(); ++i)
+    {
+        const auto& candidate = atBest[i].second;
+
+        if (candidate == best->chord)
+            continue;
+
+        const auto already = std::any_of (best->alsoSpells.begin(), best->alsoSpells.end(),
+                                          [&candidate] (const AlternativeReading& reading)
+                                          {
+                                              return reading.chord == candidate;
+                                          });
+
+        if (! already)
+            best->alsoSpells.push_back ({ candidate, atBest[i].first.name,
+                                          atBest[i].first.family });
     }
 
     return best;

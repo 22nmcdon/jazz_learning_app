@@ -1576,6 +1576,41 @@ TEST ("every answer the wire gives is JSON, on the happy path and the sad one")
           drillTransitionAttempt ("Dm7", "Cmaj7", "bebop", "|55,59,62,65||"));
 }
 
+TEST ("a spotted substitution carries the other chord the notes spell")
+{
+    using namespace jazz::api;
+
+    /*  The wire half of the tie. Eb G Bb Db over a C7 bar heading for Fmaj7 is
+        the backdoor dominant and the leading-tone diminished at once, and the
+        page has to be able to say both.
+    */
+    const auto tied = recogniseSubstitution ("| C7 | Fmaj7 |", 0, "51,55,58,61", 1);
+
+    CHECK (contains (tied, "\"found\":true"));
+    CHECK (contains (tied, "\"named\":false"));
+    CHECK (contains (tied, "\"alsoSpells\":[{"));
+
+    //  Both readings appear, whichever of them leads.
+    CHECK (contains (tied, "Eb7") && contains (tied, "Edim7"));
+
+    /*  **The flat fields are still there**, which is what makes this
+        backwards compatible: an older page reads `chord` and `name` and never
+        notices the rest. */
+    CHECK (contains (tied, "\"chord\":"));
+    CHECK (contains (tied, "\"name\":"));
+    CHECK (contains (tied, "\"progression\":"));
+
+    //  And the ordinary case still says it named one thing, with an empty list
+    //  rather than a missing key.
+    const auto plain = recogniseSubstitution ("| Dm7 | G7 |", 0, "50,57,60,64", 1);
+
+    if (contains (plain, "\"found\":true"))
+    {
+        CHECK (contains (plain, "\"named\":true"));
+        CHECK (contains (plain, "\"alsoSpells\":[]"));
+    }
+}
+
 TEST ("a marked transition names every survivor and never invents a score")
 {
     using namespace jazz::api;

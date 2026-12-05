@@ -18,25 +18,20 @@ namespace jazz::core
     bar's chord stays either way, which is what makes the second question a
     drill: a player is given two chords and has to find the way across.
 
-    **Five of these already existed and could not be reached.** They are inline
-    in `Reharmonizer::substitutionsFor`, inside its `next != nullptr` block, and
-    the only way to ask for one is to build a `Chart` and name a measure. The
-    secondary dominant, the chromatic approach dominant, the chromatic ii-V, the
-    backdoor ii-V and the diminished passing chord are all target-anchored rules
-    wearing a bar's clothing.
+    **Five of these used to be written out in `substitutionsFor` as well**, inline
+    in its `next != nullptr` block and keyed off `next->root()`, which is what
+    gave them away: the secondary dominant, the chromatic approach dominant, the
+    chromatic ii-V, the backdoor ii-V and the diminished passing chord are
+    target-anchored rules wearing a bar's clothing. They live **only here** now
+    and `substitutionsFor` asks this function, because `CLAUDE.md`'s rule is one
+    rule, one copy - and because a drill has no `Chart` to pass.
 
-    **Four of them are therefore written twice, and that is a stated debt rather
-    than an oversight.** `CLAUDE.md`'s rule is one rule, one copy, so the merge
-    is wanted - but it is not a refactor. `substitutionsFor` emits
-    `{ bar's chord, insert }` for some and *replaces the bar outright* for
-    others, and routing it through this function would hand every bar in chord
-    practice six options it does not offer today while widening the pool
-    `recogniseSubstitution` draws from. That changes a shipped screen and what
-    the app tells a player they found, which is a decision and not a tidy-up.
-    `docs/HANDOFF.md` carries it with the four names and what the merge would
-    move. Until then: **a change to one of those four devices has to be made in
-    both files**, and the four are named in that entry so nobody has to go
-    looking.
+    **So a change here changes chord practice's bar dialog too**, which is the
+    point rather than a side effect, and the mapping back is exact: nothing to
+    insert is skipped (replacing a bar with itself is not a substitution), one
+    chord splits the bar, and two replace it. The merge also ran the other way -
+    `Chromatic ii-V approach` came *from* the reharmoniser, which had it when
+    this file did not.
 
     **The finding this file is shaped by: most inserts never look at `from`.**
     `docs/research/TRANSITIONS.md` part two states it as *"most single-chord

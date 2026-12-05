@@ -141,6 +141,14 @@ struct Substitution
     std::string replacementText() const;
 };
 
+/** Another chord the same notes spell, and the substitution that offers it. */
+struct AlternativeReading
+{
+    ChordSymbol chord;
+    std::string name;                  ///< the substitution's name
+    SubstitutionFamily family {};
+};
+
 /** A substitution the player has landed on by ear rather than by choosing it.
 
     When someone tries a voicing over a bar and what they play spells one of the
@@ -153,6 +161,31 @@ struct RecognisedSubstitution
     ChordSymbol chord;          ///< which of its chords was played
     int score {};               ///< how cleanly the voicing spells that chord, 0-100
     int writtenChordScore {};   ///< how the same voicing reads against the written chord
+
+    /** The **other chords these same notes spell just as well**, each with the
+        substitution offering it. Empty is the normal case.
+
+        **Why this had to exist.** Two candidates spelling the same notes score
+        identically, and `best` was only replaced on a strictly greater score -
+        so the first won, by the family-then-difficulty order of
+        `substitutionsFor`. That is a defensible outcome arrived at by accident:
+        nothing said it was the policy. Swept over ten bars and a few hundred
+        voicings, **35 distinct ties on genuinely different chords** turn up, and
+        they are the collisions `docs/research/TRANSITIONS.md` part three
+        enumerates - `Am6` against `D7`, `Eb7` against `Edim7`, `C9sus4` against
+        `Gm7`, `C7#5` against `Gb7`.
+
+        **Deduplicated by chord, not by device**, which the same sweep forced:
+        31 of the 66 ties were one chord wearing two rules' names - `Eb7` as
+        both the backdoor dominant and the first chord of the backdoor ii-V -
+        and telling a player that is noise, because which rule files a chord is
+        the app's business. A second *chord* is the finding.
+
+        The primary is still the first by that ordering, and it is now a stated
+        display choice rather than a hidden one, because the alternatives travel
+        beside it. `applySubstitution` must pick one; naming did not have to.
+    */
+    std::vector<AlternativeReading> alsoSpells;
 };
 
 /** Movement of one guide tone (3rd or 7th) between two chords. */

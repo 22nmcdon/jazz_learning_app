@@ -70,8 +70,18 @@ TEST ("offers diatonic substitutions for a major chord")
     CHECK_EQ (find (substitutions, "Diatonic substitution (vi-7)")->replacementText(), std::string ("Am7"));
 }
 
-TEST ("offers a backdoor ii-V only into a major chord a fourth above")
+TEST ("offers a backdoor ii-V into a major chord, whatever precedes it")
 {
+    /*  **Renamed, and the rule behind it narrowed to the part that is true.**
+        This used to say "a major chord a fourth above", and the rule used to be
+        gated on the bar being a dominant a fourth below. That second half was an
+        accident of where the rule was written rather than a fact about the
+        device: the b7 of the backdoor dominant falls to the target's 3rd
+        whatever precedes it. Nothing pinned the fourth-above condition, which is
+        why merging the rule into `transitionsBetween` passed this test
+        untouched - so the widened case is pinned here now rather than left to be
+        noticed. See `docs/DRILLS.md`.
+    */
     const Reharmonizer reharmonizer;
 
     const auto resolving = chartFrom ("| C7 | Fmaj7 |");
@@ -80,6 +90,24 @@ TEST ("offers a backdoor ii-V only into a major chord a fourth above")
     CHECK (backdoor != nullptr);
     CHECK_EQ (backdoor->replacementText(), std::string ("Bbm7 Eb7"));
 
+    //  A fourth is not required. Into Cmaj7 from a ii that is not a dominant at
+    //  all, the backdoor is still Fm7 Bb7 - which is the cell in Lady Bird.
+    const auto fromTheTwo = chartFrom ("| Dm7 | Cmaj7 |");
+
+    /*  The vector is named before `find` looks into it, because `find` hands
+        back a pointer *into* it - passing the call's result directly would
+        leave that pointer dangling the moment the full expression ended, which
+        is how this test first read a chord nobody built. The checks above do it
+        this way for the same reason. */
+    const auto twoSubstitutions = reharmonizer.substitutionsFor (fromTheTwo, 0);
+    const auto* alsoBackdoor = find (twoSubstitutions, "Backdoor ii-V");
+
+    CHECK (alsoBackdoor != nullptr);
+    CHECK_EQ (alsoBackdoor->replacementText(), std::string ("Fm7 Bb7"));
+
+    //  The quality of the *target* is what still gates it, and that is the half
+    //  this test was always really checking: into a minor chord the b7 would
+    //  fall onto a note the target already has as its b3.
     const auto notResolving = chartFrom ("| C7 | Dm7 |");
     const auto otherSubstitutions = reharmonizer.substitutionsFor (notResolving, 0);
     CHECK (find (otherSubstitutions, "Backdoor ii-V") == nullptr);
@@ -989,4 +1017,60 @@ TEST ("difficulty names cover the risky tier")
     CHECK_EQ (difficultyName (SubstitutionDifficulty::safe), std::string ("Safe"));
     CHECK_EQ (difficultyName (SubstitutionDifficulty::advanced), std::string ("Advanced"));
     CHECK_EQ (difficultyName (SubstitutionDifficulty::risky), std::string ("Risky"));
+}
+
+TEST ("a voicing two substitutions spell equally well names both chords")
+{
+    /*  Written as a fixture with the expected pair named, not as a sweep, so
+        the answer is visible rather than computed. The case comes from a sweep
+        over ten bars and a few hundred voicings that found 35 of these, and it
+        is one `docs/research/TRANSITIONS.md` part three predicted: a dominant
+        and the diminished seventh a semitone above its root are the same four
+        notes read two ways.
+
+        Eb G Bb Db over a C7 bar heading for Fmaj7. As Eb7 it is the backdoor
+        dominant; as Edim7 it is the leading-tone diminished of the target. The
+        notes cannot tell them apart, so the engine must not pretend to.
+    */
+    const auto chart = chartFrom ("| C7 | Fmaj7 |");
+    const auto voicing = Voicing::fromNotes ({ 51, 55, 58, 61 });   // Eb3 G3 Bb3 Db4
+
+    const auto found = recogniseSubstitution (voicing, chart, 0);
+
+    CHECK (found.has_value());
+
+    //  One of the two leads, and which one is the family ordering's choice -
+    //  now a stated display choice, because the other travels beside it.
+    const auto named = found->chord.toString();
+    CHECK (named == "Eb7" || named == "Edim7");
+
+    //  And the other is reported rather than silently dropped.
+    CHECK (found->alsoSpells.size() == 1);
+
+    const auto other = found->alsoSpells.front().chord.toString();
+    CHECK (other != named);
+    CHECK (other == "Eb7" || other == "Edim7");
+    CHECK (! found->alsoSpells.front().name.empty());
+}
+
+TEST ("one chord offered by two rules is reported once, not twice")
+{
+    /*  The other half of the sweep's finding, and why the deduplication is by
+        chord rather than by device: 31 of its 66 ties were a single chord
+        wearing two rules' names. Eb7 is both the backdoor dominant and the
+        first chord of the backdoor ii-V, and telling a player that twice would
+        be noise - which rule files a chord is the app's business.
+
+        So this asserts an *absence*: whatever leads, no alternative repeats the
+        chord that was named.
+    */
+    const auto chart = chartFrom ("| C7 | Fmaj7 |");
+    const auto voicing = Voicing::fromNotes ({ 51, 55, 61, 65 });   // Eb3 G3 Db4 F4
+
+    const auto found = recogniseSubstitution (voicing, chart, 0);
+
+    CHECK (found.has_value());
+
+    for (const auto& reading : found->alsoSpells)
+        CHECK (! (reading.chord == found->chord));
 }

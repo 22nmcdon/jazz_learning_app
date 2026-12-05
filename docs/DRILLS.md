@@ -459,12 +459,32 @@ call `readLinePlacement` made: four of `DrillTask`'s six fields would be dead
 in a pair, and `tasksWithin` would filter pairs by a hand span that means
 nothing to them — quietly dropping pairs anybody can play.
 
-**Four devices are written twice**, and `docs/HANDOFF.md` carries it as a debt
-with the four names. The merge is wanted, and it is not a refactor:
-`substitutionsFor` keeps the bar's chord for some and replaces the bar for
-others, and routing it through `transitionsBetween` would add six options to
-every bar in chord practice and widen the pool `recogniseSubstitution` scores
-against — changing a shipped screen and what the app tells a player they found.
+**And `substitutionsFor` asks this function rather than keeping its own copies**,
+which it did until the merge. Five rules lived in both places — the secondary
+dominant, the chromatic approach dominant, the chromatic ii-V, the backdoor ii-V
+and the diminished passing chord — all keyed off the *next* chord's root, which
+is what gave them away. The mapping back is exact rather than approximate:
+nothing to insert is skipped, because replacing a bar with itself is not a
+substitution; one chord splits the bar, the original keeping the first half; two
+chords replace it, because three in one bar is more than it holds. That
+reproduces all five old behaviours, which is why this was a merge and not a
+rewrite.
+
+It ran **both** ways: `Chromatic ii-V approach` came *from* the reharmoniser,
+which had it when this file did not — easy to confuse with the tritone ii-V and
+not the same chord, so both now sit beside each other with the difference
+written down.
+
+**Two gates widened, and one of them had never been pinned.** The chromatic
+approach dominant gains its `♯11`, which this file always gave it and the inline
+copy did not. And the backdoor was gated on *the bar being a dominant a fourth
+below a major target*; it is now gated on *the target being major*, which is the
+predicate about the device rather than about the bar — the `♭7` falls to the
+target's 3rd whatever precedes it. The old test passed the merge untouched
+because its negative case was a *minor* target, so it was only ever checking the
+half that survived; the widened case is pinned now rather than left to be
+noticed. A bar therefore gains five devices, which is the trade the merge makes
+and the reason it needed asking about first.
 
 ## Four calls, and what each refuses
 

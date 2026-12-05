@@ -496,7 +496,29 @@ std::string recogniseSubstitution (const char* progressionText,
                  + ",\"explanation\":" + quoted (found->substitution.explanation)
                  + ",\"replacement\":" + quoted (found->substitution.replacementText())
                  + ",\"progression\":" + quoted (applied.toProgressionText())
-                 + ",\"score\":" + std::to_string (found->score) + "}");
+                 + ",\"score\":" + std::to_string (found->score)
+                 /*  **Added beside the flat fields rather than instead of
+                     them**, which is what keeps this backwards compatible both
+                     ways: an older page ignores the new keys and behaves exactly
+                     as before, and a newer page against an older engine sees no
+                     `alsoSpells` and names one chord. The boot check tests that
+                     a call exists and never what shape its answer has, so a
+                     change like this has to be feature-detected **on the data**
+                     - the rule `CLAUDE.md` states for exactly this case.
+
+                     `named` is on the wire although it is `alsoSpells.empty()`,
+                     for the reason `drillAttempt` puts `met` there: the page
+                     asks it on every answer, and a shell recomputing a verdict
+                     is a shell with an opinion about it. */
+                 + ",\"named\":" + (found->alsoSpells.empty() ? "true" : "false")
+                 + ",\"alsoSpells\":"
+                 + jsonArray (found->alsoSpells, [] (const AlternativeReading& reading)
+                   {
+                       return "{\"chord\":" + quoted (reading.chord.toString())
+                            + ",\"name\":" + quoted (reading.name)
+                            + ",\"family\":" + quoted (familyName (reading.family)) + "}";
+                   })
+                 + "}");
 }
 
 } // namespace jazz::api

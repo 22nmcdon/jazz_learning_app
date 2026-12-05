@@ -2511,7 +2511,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
           <div class="menu-group">
             <span class="menu-title">About</span>
             <div class="colophon">
-              <span>Engine: <code>modules/core_engine</code> - 709 unit tests, no JUCE.</span>
+              <span>Engine: <code>modules/core_engine</code> - 712 unit tests, no JUCE.</span>
               <span id="colophonEngine"></span>
               <span id="colophonFraming"></span>
               <span id="colophonBuild"></span>
@@ -5461,6 +5461,30 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     // Not lower-cased: the names carry Roman numerals, and "bvi" is not a chord.
     el.spottedText.appendChild(document.createTextNode(
       " - the " + result.name + " substitution for this bar."));
+
+    /*  **Where the same notes spell another chord just as well, say so.**
+        Feature-detected on the data rather than on the call's name, which did
+        not change: an older engine sends no `alsoSpells` and this is skipped.
+
+        The engine used to pick silently between readings that scored
+        identically, by whichever rule came first - so a player who had found
+        `Am6` was told they had found `D7`. Naming both is the honest answer;
+        *Keep it* still applies the one named, because applying needs a choice
+        even where naming does not. */
+    var alternatives = result.alsoSpells || [];
+
+    if (alternatives.length) {
+      alternatives.forEach(function (reading) {
+        el.spottedText.appendChild(document.createTextNode("  Those same notes are also "));
+
+        var other = document.createElement("b");
+        writeChord(other, reading.chord);
+        el.spottedText.appendChild(other);
+
+        el.spottedText.appendChild(document.createTextNode(
+          " - the " + reading.name + ". Only the bass tells them apart."));
+      });
+    }
 
     el.spotted.hidden = false;
   }
