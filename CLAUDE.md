@@ -431,9 +431,17 @@ re-plan something finished or assume something unfinished is done.
   so the app cannot set a task it would refuse to pass. Two invariants carry
   it, in `DrillTests.cpp`: every example or hint offered passes the task it was
   offered for, and every task in every set is satisfiable by the hand it names.
-- **Transitions** — done in core, the wire and the page; **bebop only**, and the
-  next style is asked about first. `Transitions.h`, `drillTransitions` on the
-  wire, a `bebop-transitions` set in the same *What to practise* picker. Read
+- **Transitions** — done in core, the wire and the page; **bebop and gospel**,
+  and the next style is asked about first. `Transitions.h`, `drillTransitions`
+  on the wire, a set per style in the same *What to practise* picker.
+  **A style's devices earn its row**, which is why `ReharmStyle::gospel` could
+  be added at all: `quartal` and `brazilian` were *deleted* for being carried by
+  one rule and none, and `ReharmonizerTests`' "every style in the menu has rules
+  behind it" is the gate. **Gospel's 2-5 is its own rule beside bebop's ii-V,
+  not a retag** — same roots, different chords (`Gm9 C7b9b13` against
+  `Gm7 C7`), the relationship the two tritone/chromatic ii-Vs already have.
+  **Four of gospel's five are gated on the root interval**, so a vocabulary's
+  devices do not appear where they would not work. Read
   `docs/DRILLS.md` before touching it. The rules: **most inserts never look at
   the first chord** — eight of the ten are target-anchored, so the honest name
   for most of it is *approaches to the target*, and only the diminished passing

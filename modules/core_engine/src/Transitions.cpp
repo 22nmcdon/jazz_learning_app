@@ -36,6 +36,25 @@ namespace
             .withAccidental (Accidental::sharps);
     }
 
+    ChordSymbol majorTriad (PitchClass root)
+    {
+        return ChordSymbol::build (root, ChordQuality::major, SeventhType::none);
+    }
+
+    /*  A ninth on the minor, which is what separates gospel's ii from bebop's -
+        see the 2-5 into the four below. */
+    ChordSymbol minorNinth (PitchClass root)
+    {
+        return ChordSymbol::build (root, ChordQuality::minor, SeventhType::minor,
+                                   { Extension::nine });
+    }
+
+    ChordSymbol suspendedNinth (PitchClass root)
+    {
+        return ChordSymbol::build (root, ChordQuality::suspended, SeventhType::minor,
+                                   { Extension::nine });
+    }
+
     /** Ordering within a family: the further out, the further down. */
     int difficultyRank (SubstitutionDifficulty difficulty)
     {
@@ -334,6 +353,127 @@ std::vector<Transition> transitionsBetween (const ChordSymbol& from, const Chord
                SubstitutionFamily::chromaticMediant });
     }
 
+    //==========================================================================
+    /*  **Gospel**, the second vocabulary, and all six come from
+        `docs/research/TRANSITIONS.md` - part one's style section writes each one
+        out and part two says which is irreducible and which is the minimum
+        insert. Every offset below was checked against the research's own worked
+        example before it was written here.
+
+        **Four of the six are gated on the root interval**, which is what keeps
+        them out of bars they have nothing to say about: the two walk-ups and
+        the line cliche want the bass rising a fourth into the target, and the
+        sharp-four return wants a fourth above it. Only the two below are
+        target-anchored.
+    */
+    if (approachable)
+    {
+        /*  **Gospel's 2-5, which is not bebop's.** The same *shape* as
+            `Its ii-V` above and deliberately a separate rule rather than a
+            retag, because the chords differ: the ii takes a 9th and the
+            dominant takes b9 and b13. The research writes it
+            `C13 -> Gm9 -> C7(b9,b13) -> Fmaj9`, and Griggs' own phrasing is
+            that a 2-5-1 into any tone of the scale gives you passing chords to
+            that tone.
+
+            A later reader will reasonably want to merge this with `Its ii-V`.
+            What it shares is the root motion; what it does not share is a
+            single chord, which is the same relationship `Tritone ii-V` and
+            `Chromatic ii-V approach` already have to each other. */
+        add ({ "The 2-5 into the four",
+               { minorNinth (toPitchClass (target + 2)),
+                 dominant (fifthAbove, { Extension::flatNine, Extension::flatThirteen }) },
+               "Tonicise the target with its own 2-5, and colour the dominant - the b9 and b13 "
+               "are what make it gospel rather than bebop, where the same two roots take plain "
+               "chords.",
+               SubstitutionDifficulty::advanced,
+               ReharmStyle::gospel,
+               SubstitutionFamily::dominantFunction });
+
+        /*  Part two's canonical two-chord form for gospel: suspend, then alter.
+            The suspension delays the 3rd and the alteration arrives late, which
+            is Lins' trick one style over and the reason this is two chords
+            rather than one dominant with everything on it. */
+        add ({ "Suspend it, then alter it",
+               { suspendedNinth (fifthAbove),
+                 dominant (fifthAbove, { Extension::sharpNine, Extension::flatThirteen }) },
+               "One dominant twice: the 4th holds the 3rd back, then the alterations land. The "
+               "root never moves, so all the motion is inside the chord.",
+               SubstitutionDifficulty::advanced,
+               ReharmStyle::gospel,
+               SubstitutionFamily::dominantFunction });
+    }
+
+    /*  **The bass rises a fourth into the target**, which is the gate all three
+        of these share and the reason they are not offered everywhere. The
+        research's examples are I to IV; the structural content is the bass
+        walking up a fourth, so it holds wherever that interval does.
+    */
+    if (upFrom (from, to) == 5 && isMajorish (to))
+    {
+        /*  **The walk-up, and part two calls it irreducible** - "needs at least
+            three bass steps", so one inverted triad is not a walk-up and this
+            cannot be reduced to a single insert the way the others can. The
+            research's own form is `C -> Bb/D -> C/E -> Fmaj7`: the bass climbs
+            1-2-3-4 while the hand plays inverted triads above it. */
+        add ({ "The walk-up",
+               { majorTriad (toPitchClass (target + 5)).overBass (toPitchClass (target + 9)),
+                 majorTriad (toPitchClass (target + 7)).overBass (toPitchClass (target + 11)) },
+               "The bass climbs a fourth into " + to.toString()
+                   + " while the hand plays triads over it. Two chords is the fewest this works "
+                     "with - one inverted triad is not a walk-up.",
+               SubstitutionDifficulty::safe,
+               ReharmStyle::gospel,
+               SubstitutionFamily::bassMotion });
+
+        /*  The same bass line with a diminished seventh on each passing note -
+            "each diminished chord is a dominant in disguise", which is why this
+            pulls harder than the triads do. */
+        add ({ "The diminished walk-up",
+               { diminishedSeventh (toPitchClass (target + 9)),
+                 diminishedSeventh (toPitchClass (target + 11)) },
+               "The same climb, with a diminished seventh on each step. Every one of them is a "
+               "dominant in disguise, so the line pulls where the plain triads only walk.",
+               SubstitutionDifficulty::safe,
+               ReharmStyle::gospel,
+               SubstitutionFamily::passingChord });
+
+        /*  **The augmented line cliche is not here, and the reason is a bug
+            rather than a judgement.** The research writes it
+            `C -> C+ -> C6 -> C7 -> F`: the 5th climbs G-G#-A-Bb over a bass
+            that never moves, and by the end the chord has become the dominant
+            of where you are going. It belongs in this list.
+
+            What stops it is that the voicing generator cannot voice an
+            augmented triad. `idiomaticVoicings (G+, rootlessLeftHand)` offers
+            `B3 E4 A4` - an E that is in neither G augmented nor the whole-tone
+            scale - so the round trip in `TransitionTests` fails on it, as it
+            should: the app would be offering a move it could not then read
+            back. A correctly played `G B Eb` scores 100, so nothing is wrong
+            with the reading.
+
+            Fixing it is a `Voicing.cpp` job of its own, not a line here, and
+            `docs/HANDOFF.md` carries the measurement. */
+    }
+
+    /*  **Coming back the other way**, from a fourth above - the research's
+        `F -> F#dim7 -> C/G -> G7 -> C`. The diminished chord is spelled sharp
+        because the bass is rising into the target's own 5th, which is what
+        `diminishedSeventh` here already does.
+    */
+    if (upFrom (from, to) == 7 && isMajorish (to))
+    {
+        add ({ "The sharp-four return",
+               { diminishedSeventh (toPitchClass (target + 6)),
+                 majorTriad (target).overBass (fifthAbove),
+                 dominant (fifthAbove) },
+               "Walks back up out of the four: a diminished seventh, then the target over its "
+               "own 5th, then the dominant. The bass rises a semitone and then sits.",
+               SubstitutionDifficulty::advanced,
+               ReharmStyle::gospel,
+               SubstitutionFamily::passingChord });
+    }
+
     /*  **`common` survives every filter**, which is not a detail: it means
         *belongs to no particular vocabulary, offer it whatever was asked for*,
         and `Reharmonizer.cpp` has always filtered this way. Dropping it instead
@@ -629,6 +769,46 @@ const std::vector<TransitionSet>& transitionSets()
         };
 
         built.push_back (std::move (bebop));
+
+        /*  **Gospel, and its pairs are chosen by what they reach.** Four of its
+            six devices are gated on the root interval - the two walk-ups and
+            the line cliche want the bass rising a fourth into the target, the
+            sharp-four return wants a fourth above - so a set of ii-V-I pairs
+            would reach only two of them and call it a vocabulary. That is the
+            hole `ReharmonizerTests`' "every style in the menu has rules behind
+            it" exists to catch, one level up.
+
+            So: the first two pairs are I to IV and IV to I, which is what the
+            research's whole gospel section is about, and the rest reach the
+            target-anchored two over different qualities.
+        */
+        TransitionSet gospel;
+
+        gospel.key = "gospel-transitions";
+        gospel.name = "Gospel transitions";
+        gospel.summary = "Walk-ups, passing diminished chords and a 2-5 into the four. "
+                         "Nothing is marked here - work it out, then see what the engine knows.";
+        gospel.styleKey = "gospel";
+        gospel.pairs = {
+            //  I to IV, which the research's seven-step ladder is entirely
+            //  about: both walk-ups and the line cliche live here.
+            pair ("Cmaj7", "Fmaj7"),
+
+            //  And back out of the four, which is the sharp-four return.
+            pair ("Fmaj7", "Cmaj7"),
+
+            //  A fourth up from a dominant rather than a major chord - the same
+            //  walk-up, since the gate is the bass interval and not the quality
+            //  of what you are leaving.
+            pair ("G7", "Cmaj7"),
+
+            //  Minor targets, where only the target-anchored two apply and the
+            //  dominant takes its alterations.
+            pair ("Cmaj7", "Dm7"),
+            pair ("Cmaj7", "Am7")
+        };
+
+        built.push_back (std::move (gospel));
 
         return built;
     }();

@@ -42,8 +42,9 @@ std::string styleName (ReharmStyle style)
 {
     switch (style)
     {
-        case ReharmStyle::bebop: return "Bebop";
-        case ReharmStyle::modal: return "Modal";
+        case ReharmStyle::bebop:  return "Bebop";
+        case ReharmStyle::modal:  return "Modal";
+        case ReharmStyle::gospel: return "Gospel";
         case ReharmStyle::common: break;
     }
 
@@ -62,7 +63,8 @@ const std::vector<ReharmStyleDefinition>& reharmStyles()
     static const std::vector<ReharmStyleDefinition> styles {
         { "all",   "All styles", "Every substitution this bar can take." },
         { "bebop", "Bebop",      "Tritone subs, ii-Vs in front of things, chromatic approaches." },
-        { "modal", "Modal",      "Borrowed chords, suspensions and colour over movement." }
+        { "modal", "Modal",      "Borrowed chords, suspensions and colour over movement." },
+        { "gospel", "Gospel",    "Walk-ups, passing diminished chords and a 2-5 into the four." }
     };
 
     return styles;
@@ -70,8 +72,9 @@ const std::vector<ReharmStyleDefinition>& reharmStyles()
 
 std::optional<ReharmStyle> styleFrom (const std::string& key)
 {
-    if (key == "bebop") return ReharmStyle::bebop;
-    if (key == "modal") return ReharmStyle::modal;
+    if (key == "bebop")  return ReharmStyle::bebop;
+    if (key == "modal")  return ReharmStyle::modal;
+    if (key == "gospel") return ReharmStyle::gospel;
 
     // "all", and anything this engine has never heard of. A key from a newer
     // page widens the list rather than emptying it.
@@ -1139,8 +1142,10 @@ std::optional<RecognisedSubstitution> recogniseSubstitution (const Voicing& voic
     if (atBest.empty())
         return best;
 
+    //  `alsoSpells` named rather than left to the aggregate's default, so
+    //  adding a field to the struct cannot silently skip this one.
     best = RecognisedSubstitution { atBest.front().first, atBest.front().second,
-                                    bestScore, writtenScore };
+                                    bestScore, writtenScore, {} };
 
     /*  **Deduplicated by chord**, which is the distinction the sweep forced:
         one chord offered by two rules is one fact, and reporting it twice would

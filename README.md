@@ -29,7 +29,7 @@ all — see *Platform Notes* in [`CLAUDE.md`](CLAUDE.md).
 | `web` | **The user interface.** One page, served on the web and hosted by the app, plus the WebAssembly build, the offline worker and the smoke test that drives the built page. | engine API (as JSON) |
 | `app` | Platform shell: a webview showing `web/`, plus MIDI devices, the audio device and its electric piano, and file reading. | engine API, JUCE |
 | `assets` | What both shells need as files: the band's recorded instruments, and pdf.js. The app compiles these into its binary; `web/build.sh` copies them next to the page. | nothing |
-| `tests` | Engine unit tests (712), no JUCE, no third-party framework. | core engine, engine API |
+| `tests` | Engine unit tests (715), no JUCE, no third-party framework. | core engine, engine API |
 
 The core engine links no JUCE at all — that boundary is what keeps a future AUv3/VST3
 target possible without a rewrite, and the build enforces it (see below).
@@ -1275,6 +1275,15 @@ another* puts the first in the gap and clears the keys.
 Nothing here produces a number. A mark needs a standard you picked, and a style is
 a vocabulary rather than a standard — so the app names what you played and stays
 quiet about its worth.
+
+**Two vocabularies so far.** *Bebop transitions* is the ten above. *Gospel
+transitions* is five more and they sound nothing like them: the walk-up, where
+the bass climbs a fourth into the target under a pair of inverted triads
+(`C → B♭/D → C/E → Fmaj7`); the same climb with a diminished seventh on each
+step; the way back out of the four through a ♯iv°; a 2-5 into the target with
+its dominant coloured ♭9♭13; and one dominant played twice, suspended and then
+altered. Four of the five only appear where the bass actually moves the right
+distance, so you are not offered a walk-up that would walk nowhere.
 
 The reasoning, the four wrong versions of the rule and what killed each are in
 [`docs/DRILLS.md`](docs/DRILLS.md); the research behind the transitions, including

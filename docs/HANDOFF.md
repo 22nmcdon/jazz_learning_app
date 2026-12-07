@@ -188,7 +188,7 @@ turned out to need is in `docs/SOLO_PRACTICE.md`.
   the styles covered. And much of common-practice harmony turns out to be
   key-bound, so the *classical* hint either needs an optional key on the task or
   ships as the key-free subset.
-  **Bebop is built**, end to end (`Transitions.h`): `transitionsBetween` with
+  **Bebop and gospel are built**, end to end (`Transitions.h`): `transitionsBetween` with
   ten devices, the diminished partition theorem as `diminishedRelationTo`,
   `canBeApproached` settling the `suspended`/`minorMajor` question above, the
   two wire calls, the page, and the marking. `recogniseTransition` names what
@@ -264,6 +264,37 @@ Small, verified, and none of them urgent.
   the same two pitch classes as those of the dominant a semitone above it, for
   every target. `applySubstitution` must still pick one, because applying needs
   a choice even where naming does not.
+
+- **The voicing generator cannot voice an augmented triad**, and the gospel
+  work is what measured it. `idiomaticVoicings (G+, rootlessLeftHand)` offers
+  `B3 E4 A4` — an E that is in neither G augmented nor the whole-tone scale —
+  and `compingVoicing (G+)` has the same note, so the band plays it too.
+  `matchesChord` is **false** for both, which means the generator hands out a
+  voicing of a chord the analyser would then refuse. A correctly played
+  `G B Eb` scores 100, so the reading was never the problem.
+  **The cause** is `seventhOf` returning 9 for `SeventhType::none` — right for a
+  6th chord, where the 6 is a real chord tone, and wrong for anything else with
+  no seventh. `hasASeventhSlot` already answers `false` for an augmented triad,
+  but only `shell` and `rootPosition`'s **plain** path consult it;
+  `rootPosition`'s *rich* path, `rootlessLeftHand`, `solo` and `spread` all call
+  `seventhOf` regardless.
+  **Returning 8 is not the fix, and that was tried.** It duplicates the ♯5, so
+  `C+` root position becomes `C3 Ab3 Ab4 E5` — twenty-eight semitones wide,
+  which then classifies as a *solo* voicing and breaks
+  `VoicingAnalyzerTests`' "every voicing offered for a shape is read back as
+  that shape". An augmented triad has nothing legitimate for that slot at all:
+  not a 6th, which is outside it, and not the ♯5, which it already has.
+  So the fix is each shape honouring `hasASeventhSlot` the way two of them
+  already do — which changes what the band plays for augmented chords, and is
+  why it is an entry here rather than a line smuggled into a gospel commit.
+  **It is already costing something**: the augmented line cliché
+  (`C → C+ → C6 → C7 → F`) is a documented gospel device left out of
+  `Transitions.cpp` for this reason alone, and `docs/DRILLS.md` says so where
+  somebody would otherwise add it back.
+  Worth pairing with the stronger invariant that was planned and never written:
+  **every voicing offered contains only notes of the chord it was offered for.**
+  The existing sweep checks classification, not membership, which is why
+  `B3 E4 A4` has survived.
 
 - **`ChordIdentifier::identify()` takes a voicing and nothing else.** It is the
   one place in the app that genuinely faces the F9sus4-or-Fm11 ambiguity, and

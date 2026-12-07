@@ -43,7 +43,8 @@ enum class ReharmStyle
 {
     common,
     bebop,
-    modal
+    modal,
+    gospel
 };
 
 /** The display name, as it appears beside a substitution. */

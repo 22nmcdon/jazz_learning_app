@@ -509,7 +509,7 @@ TEST ("transitions: every device the engine knows is reachable from the catalogu
         }
     }
 
-    CHECK (everyDevice.size() == 11);
+    CHECK (everyDevice.size() == 16);
 
     std::set<std::string> reachable;
 
@@ -543,7 +543,17 @@ TEST ("transitions: the plainest answer leads, whatever the pair")
 
             CHECK (! options.empty());
 
-            if (canBeApproached (task.to))
+            /*  **Unless the pair already starts on that V**, which the gospel
+                set's `G7 -> Cmaj7` does: `alreadyThere` suppresses a chord that
+                is already under the player's hands, so the plainest answer is
+                not on offer and something else leads. The test's premise held
+                only while every set's pairs began somewhere else - a pair, not
+                the rule, is what changed.
+            */
+            const auto startsOnTheV = task.from.root() == toPitchClass (task.to.root() + 7)
+                                   && task.from.quality() == ChordQuality::dominant;
+
+            if (canBeApproached (task.to) && ! startsOnTheV)
                 CHECK_EQ (options.front().name, std::string ("Secondary dominant"));
         }
     }
@@ -700,4 +710,117 @@ TEST ("transitions: nothing matched says what was nearly right, and only then")
     CHECK (nothing.recognised());
     CHECK (nothing.named());
     CHECK_EQ (nothing.couldBe.front().name, std::string ("Go straight there"));
+}
+
+TEST ("transitions: gospel's walk-up spells the bass line out, and only where it fits")
+{
+    /*  The research's own example, pinned as a fixture rather than swept:
+        `C -> Bb/D -> C/E -> Fmaj7`. The **bass notes** are the point - a
+        walk-up is a bass device, so asserting the roots alone would pass on a
+        voicing that walks nowhere.
+    */
+    const auto to = chordFrom ("Fmaj7");
+    const auto options = transitionsBetween (chordFrom ("Cmaj7"), to, ReharmStyle::gospel);
+    const auto* walkUp = find (options, "The walk-up");
+
+    CHECK (walkUp != nullptr);
+    CHECK_EQ (walkUp->insertText(), std::string ("Bb/D C/E"));
+
+    //  Two inserts is the fewest it works with - part two calls it irreducible
+    //  because one inverted triad is not a walk-up.
+    CHECK (walkUp->inserts.size() == 2);
+
+    //  And the bass climbs: D, E, then the target's own F.
+    CHECK (walkUp->inserts.front().bass().has_value());
+    CHECK (walkUp->inserts.back().bass().has_value());
+    CHECK_EQ (static_cast<int> (*walkUp->inserts.front().bass()), 2);   // D
+    CHECK_EQ (static_cast<int> (*walkUp->inserts.back().bass()), 4);    // E
+
+    //  The diminished variant walks the same two bass notes.
+    const auto* diminished = find (options, "The diminished walk-up");
+
+    CHECK (diminished != nullptr);
+    CHECK_EQ (diminished->insertText(), std::string ("Ddim7 Edim7"));
+
+    /*  **Gated on the bass rising a fourth**, so neither is offered where it
+        would not walk. Into a target a fifth away the interval is 7, not 5.
+    */
+    const auto wrongInterval = transitionsBetween (chordFrom ("Cmaj7"), chordFrom ("Gmaj7"),
+                                                   ReharmStyle::gospel);
+
+    CHECK (find (wrongInterval, "The walk-up") == nullptr);
+    CHECK (find (wrongInterval, "The diminished walk-up") == nullptr);
+
+    //  And not into a minor target, where the inverted major triads would
+    //  fight the target's own 3rd.
+    const auto intoMinor = transitionsBetween (chordFrom ("Cmaj7"), chordFrom ("Fm7"),
+                                               ReharmStyle::gospel);
+
+    CHECK (find (intoMinor, "The walk-up") == nullptr);
+}
+
+TEST ("transitions: the sharp-four return comes back out of the four")
+{
+    //  The research's `F -> F#dim7 -> C/G -> G7 -> C`, and the only device here
+    //  with three inserts.
+    const auto options = transitionsBetween (chordFrom ("Fmaj7"), chordFrom ("Cmaj7"),
+                                             ReharmStyle::gospel);
+    const auto* returning = find (options, "The sharp-four return");
+
+    CHECK (returning != nullptr);
+    CHECK (returning->inserts.size() == 3);
+    CHECK_EQ (returning->insertText(), std::string ("F#dim7 C/G G7"));
+
+    /*  Spelled sharp, not flat: the bass is rising into the target's own 5th,
+        which is the same reason the diminished passing chord is spelled that
+        way. `Gbdim7` would be the same four notes and the wrong story. */
+    CHECK (returning->inserts.front().toString().find ('#') != std::string::npos);
+
+    //  The middle chord is the target over its own 5th, which is what makes
+    //  this a return rather than an approach.
+    CHECK (returning->inserts[1].bass().has_value());
+    CHECK_EQ (static_cast<int> (*returning->inserts[1].bass()), 7);   // G under a C
+
+    //  Gated the other way from the walk-ups: a fourth *above*, not below.
+    CHECK (find (transitionsBetween (chordFrom ("Cmaj7"), chordFrom ("Fmaj7"),
+                                     ReharmStyle::gospel),
+                 "The sharp-four return") == nullptr);
+}
+
+TEST ("transitions: gospel's 2-5 is not bebop's, and both are offered")
+{
+    /*  The owner's call: a shared device gets its own named rule per
+        vocabulary rather than one rule retagged. What makes that honest rather
+        than duplication is that the chords differ - so this test is the one
+        that would catch somebody later "simplifying" them into one.
+    */
+    const auto from = chordFrom ("Cmaj7");
+    const auto to = chordFrom ("Fmaj7");
+    const auto everything = transitionsBetween (from, to);
+
+    const auto* bebop = find (everything, "Its ii-V");
+    const auto* gospel = find (everything, "The 2-5 into the four");
+
+    CHECK (bebop != nullptr);
+    CHECK (gospel != nullptr);
+
+    //  Same two roots, so the same shape...
+    CHECK (bebop->inserts.size() == 2 && gospel->inserts.size() == 2);
+    CHECK (bebop->inserts.front().root() == gospel->inserts.front().root());
+    CHECK (bebop->inserts.back().root() == gospel->inserts.back().root());
+
+    //  ...and not the same chords, which is the whole point.
+    CHECK_EQ (bebop->insertText(), std::string ("Gm7 C7"));
+    CHECK_EQ (gospel->insertText(), std::string ("Gm9 C7b9b13"));
+    CHECK (bebop->style == ReharmStyle::bebop);
+    CHECK (gospel->style == ReharmStyle::gospel);
+
+    //  A dominant carrying b9 and b13 is what the difficulty enum calls an
+    //  altered dominant, so it is advanced where the plain one is safe.
+    CHECK (gospel->difficulty == SubstitutionDifficulty::advanced);
+
+    //  Each vocabulary sees its own and not the other's.
+    CHECK (find (transitionsBetween (from, to, ReharmStyle::gospel), "Its ii-V") == nullptr);
+    CHECK (find (transitionsBetween (from, to, ReharmStyle::bebop),
+                 "The 2-5 into the four") == nullptr);
 }

@@ -486,6 +486,61 @@ half that survived; the widened case is pinned now rather than left to be
 noticed. A bar therefore gains five devices, which is the trade the merge makes
 and the reason it needed asking about first.
 
+## Gospel, the second vocabulary
+
+Five devices, all from `docs/research/TRANSITIONS.md` — part one gives gospel the
+longest style section in the file and part two names which of its moves is
+irreducible. Every offset was checked against the research's own worked example
+before it was written, and each comes out verbatim: `Bb/D C/E`, `Ddim7 Edim7`,
+`F#dim7 C/G G7`, `Gm9 C7b9b13`.
+
+**Four of the five are gated on the root interval**, which is what keeps them
+out of bars they have nothing to say about. The two walk-ups want the bass
+rising a fourth into the target; the sharp-four return wants a fourth above it.
+Only the 2-5 and *suspend it, then alter it* are target-anchored.
+
+**The walk-up is irreducible, and part two says so**: "needs at least three bass
+steps", so one inverted triad is not a walk-up. That is why it is two inserts
+rather than one and why it cannot be reduced the way the others can. It is also
+the only device here that is a *bass* device, so its test pins the bass notes
+rather than the roots — asserting the roots alone would pass a voicing that
+walks nowhere.
+
+**Gospel's 2-5 is a separate rule from bebop's ii-V, and that is not
+duplication.** The project owner's call was a named rule per vocabulary rather
+than one rule retagged, and the research is what makes it honest: bebop's is a
+plain `Gm7 C7`, gospel's is `Gm9 C7b9b13`. Same two roots, different chords —
+the relationship `Tritone ii-V` and `Chromatic ii-V approach` already have. A
+test asserts the roots match and the chords do not, which is what would catch a
+later attempt to merge them.
+
+**Three tags were wrong first time and the tests caught all three.** *Suspend
+it, then alter it* was `extension`, which is the **first** family in the enum
+and means "same chord, richer colour" — a pair of inserted chords is neither, so
+it led every pair and won every recognition tie. And both it and the 2-5 were
+`safe`, when `advanced` is the enum's own word for "tritone subs, **altered
+dominants**, chromatic approaches" and both carry a dominant with two
+alterations. Three failures, one cause, and the sort order was right all along.
+
+### The sixth device, and why it is not here
+
+The **augmented line cliché** — `C → C+ → C6 → C7 → F`, the 5th climbing over a
+bass that never moves — belongs in that list and is absent for a reason that has
+nothing to do with gospel. **The voicing generator cannot voice an augmented
+triad.** `idiomaticVoicings (G+, rootlessLeftHand)` offers `B3 E4 A4`, and that
+E is in neither G augmented nor the whole-tone scale, so the round trip fails on
+it exactly as it should: the app would be offering a move it could not read
+back. A correctly played `G B Eb` scores 100, so nothing is wrong with the
+reading.
+
+`seventhOf` returning 9 for a chord with no seventh is the cause, and **returning
+8 instead is not the fix** — it duplicates the ♯5, and `C+` root position becomes
+`C3 Ab3 Ab4 E5`, twenty-eight semitones wide, which then misclassifies as a solo
+voicing and breaks the shape invariant. The real fix is every shape's use of
+that helper, which changes what the band plays. `docs/HANDOFF.md` carries the
+measurement; this file carries the device's absence so nobody adds it back
+without reading that first.
+
 ## Four calls, and what each refuses
 
 `DrillApi.cpp` is the wire's fifth domain file. All three calls are stateless —
