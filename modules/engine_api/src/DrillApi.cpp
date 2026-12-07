@@ -10,6 +10,8 @@
 
 #include "jazz/api/EngineApi.h"
 
+#include "jazz/core/ScalePractice.h"
+
 #include "Wire.h"
 
 #include "jazz/core/Drill.h"
@@ -145,6 +147,74 @@ DrillTask taskFrom (const ChordSymbol& chord, VoicingType shape,
     return task;
 }
 
+/*  A scale spelled the way the task that asked for it is spelled.
+
+    `Scale::name` defaults to flats, so a scale offered for an `F#m7b5` came
+    back as "Gb Locrian natural 2" - not wrong, and jarring: the stand says F#
+    and the answer said Gb. Measured on the chord-prompted set, where it was
+    the one sharp chord of eight.
+
+    Read off the symbol's own spelling rather than from a new field, because
+    `ChordSymbol::toString` already remembers which one the player wrote.
+*/
+std::string scaleNameFor (const Scale& scale, bool preferSharps)
+{
+    return scale.name (preferSharps ? Accidental::sharps : Accidental::flats);
+}
+
+/*  One scale, as both an answer and something to light up on a keyboard.
+
+    `cycle` is the pitch classes **in playing order for the direction asked**,
+    straight off `expectedCycle`, which is also what the reading marks against -
+    so *show me one* and the mark cannot disagree about what the scale is.
+    `notes` is the ascending spelling, one letter per degree, which is how a
+    musician reads it rather than how a keyboard lights it.
+*/
+std::string scaleJson (const Scale& scale, bool preferSharps, ScaleDirection direction)
+{
+    return "{\"name\":" + quoted (scaleNameFor (scale, preferSharps))
+         + ",\"definition\":"
+         + quoted (scale.definition != nullptr ? scale.definition->name : std::string())
+         + ",\"tonic\":" + std::to_string (scale.tonic)
+         + ",\"pass\":" + std::to_string (notesInOnePass (scale, direction))
+         + ",\"notes\":" + jsonArray (scale.noteNames(), [] (const std::string& note)
+           {
+               return quoted (note);
+           })
+         + ",\"cycle\":" + jsonArray (expectedCycle (scale, direction),
+                                      [] (PitchClass pitchClass)
+           {
+               return std::to_string (pitchClass);
+           })
+         + "}";
+}
+
+/*  A task as the menu offers it. It carries the prompt a stand shows and the
+    pieces `drillScaleAttempt` takes back - a definition name and a tonic, or a
+    chord symbol, which is `ScaleTask`'s exactly-one rule on the wire.
+
+    `answers` is a count and not the scales themselves: the menu does not need
+    them, and on the chord-prompted set each task would otherwise carry up to
+    twelve scales nobody has asked for yet.
+*/
+std::string scaleTaskJson (const ScaleTask& task, const ScaleStyle* style)
+{
+    const auto named = task.scale.has_value();
+
+    return "{\"prompt\":" + quoted (task.prompt())
+         + ",\"direction\":" + quoted (scaleDirectionKey (task.direction))
+         + ",\"directionName\":" + quoted (scaleDirectionName (task.direction))
+         + ",\"asksAChord\":" + (task.chord.has_value() ? "true" : "false")
+         + ",\"definition\":"
+         + quoted (named && task.scale->definition != nullptr ? task.scale->definition->name
+                                                              : std::string())
+         + ",\"tonic\":" + std::to_string (named ? task.scale->tonic : 0)
+         + ",\"chord\":"
+         + quoted (task.chord.has_value() ? task.chord->toString() : std::string())
+         + ",\"answers\":"
+         + std::to_string (acceptableScalesFor (task, style).size()) + "}";
+}
+
 }
 
 std::string drillSets (int reachSemitones)
@@ -170,6 +240,12 @@ std::string drillSets (int reachSemitones)
                             + ",\"name\":" + quoted (set.name)
                             + ",\"summary\":" + quoted (set.summary)
                             + ",\"outOfReach\":" + std::to_string (set.tasks.size() - playable.size())
+                            /*  How many of these tasks are one progression, so
+                                a shell can say "ii-V-I in F, chord 2 of 3"
+                                instead of "task 5 of 12". `progressionSize`
+                                rather than the field, so a shell never sees a
+                                zero or a count longer than the set. */
+                            + ",\"progression\":" + std::to_string (set.progressionSize())
                             + ",\"tasks\":" + jsonArray (playable, [] (const DrillTask& task)
                               {
                                   return "{\"chord\":" + quoted (task.chord.toString())
@@ -203,6 +279,33 @@ std::string drillSets (int reachSemitones)
                               {
                                   return "{\"from\":" + quoted (task.from.toString())
                                        + ",\"to\":" + quoted (task.to.toString()) + "}";
+                              })
+                            + "}";
+                   })
+                 /*  **And the scale sets ride here too**, for the reason the
+                     transition sets do: this call answers "what can I
+                     practise", and however many kinds of answer that has it is
+                     still one question. A third array rather than more `sets`
+                     again, because a scale task has no shape, no anchor and no
+                     reach - four of `DrillTask`'s five fields - which is the
+                     same argument `ScaleTask` makes for being its own type.
+
+                     No reach is applied. A scale is one note at a time, so
+                     there is nothing for a hand span to rule out and no
+                     `outOfReach` to report. */
+                 + ",\"scaleSets\":"
+                 + jsonArray (core::scaleSets(), [] (const core::ScaleSet& set)
+                   {
+                       const auto* style = core::findScaleStyle (set.styleKey);
+
+                       return "{\"key\":" + quoted (set.key)
+                            + ",\"name\":" + quoted (set.name)
+                            + ",\"summary\":" + quoted (set.summary)
+                            + ",\"style\":" + quoted (set.styleKey)
+                            + ",\"scales\":"
+                            + jsonArray (set.scales, [style] (const core::ScaleTask& task)
+                              {
+                                  return scaleTaskJson (task, style);
                               })
                             + "}";
                    })
@@ -384,6 +487,103 @@ std::string drillTransitionAttempt (const char* fromSymbol, const char* toSymbol
                  + ",\"dominantArrived\":" + (reading.allLeadWithADominant ? "true" : "false")
                  + ",\"nearMiss\":" + quoted (reading.nearMiss)
                  + ",\"couldBe\":" + jsonArray (reading.couldBe, transitionJson) + "}");
+}
+
+/*  **One call, and it is both the mark and the answer.** Handed an empty run it
+    comes back with every acceptable scale and `expectedNext` set to their
+    tonics, which is exactly what *show me one* needs - so there is no second
+    export and the hint cannot drift from the mark. That is the property `meets`
+    already has in `Drill.h`, arrived at the same way.
+
+    **No score, and there must not be one.** A task names a scale, so the notes
+    are a standard the player chose and an accept is honest; nothing here states
+    anything measurable about *how* it was played, so there is no number for one.
+    `degreesPlayed` is a count of positions matched, which is the same kind of
+    thing as `chordsPlayed` on the transition call.
+*/
+std::string drillScaleAttempt (const char* scaleName, int tonic, const char* chordSymbol,
+                               const char* directionKey, const char* styleKey,
+                               const char* playedMidiCsv)
+{
+    ScaleTask task;
+    task.direction = scaleDirectionFrom (directionKey != nullptr ? directionKey : "");
+
+    const std::string definitionName = scaleName != nullptr ? scaleName : "";
+    const std::string symbol = chordSymbol != nullptr ? chordSymbol : "";
+
+    /*  Exactly one prompt, refused rather than defaulted - the reason
+        `drillTransitions` refuses a missing chord: "play a scale" with nothing
+        said about which has no answer, and picking one would be the app making
+        up the exercise it then marks.
+    */
+    if (! definitionName.empty())
+    {
+        const auto* definition = findScaleDefinition (definitionName);
+
+        if (definition == nullptr)
+            return hold (jsonError ("Not a scale: " + definitionName));
+
+        task.scale = Scale { definition, toPitchClass (tonic) };
+    }
+    else if (! symbol.empty())
+    {
+        const auto chord = ChordSymbol::parse (symbol);
+
+        if (! chord.has_value())
+            return hold (jsonError ("Not a chord symbol: " + symbol));
+
+        task.chord = chord;
+    }
+    else
+    {
+        return hold (jsonError ("A scale drill needs a scale or a chord to ask about"));
+    }
+
+    /*  An unknown style key widens rather than empties, which `findScaleStyle`
+        does by returning null and `acceptableScalesFor` reads as no filter -
+        the rule every other style menu on this wire follows.
+    */
+    const auto* style = findScaleStyle (styleKey != nullptr ? styleKey : "");
+    const auto acceptable = acceptableScalesFor (task, style);
+    const auto played = parseNoteList (playedMidiCsv != nullptr ? playedMidiCsv : "");
+    const auto reading = readScaleAttempt (acceptable, played, task.direction);
+    const auto preferSharps = task.prompt().find ('#') != std::string::npos;
+
+    const auto direction = task.direction;
+
+    return hold ("{\"ok\":true,\"prompt\":" + quoted (task.prompt())
+                 + ",\"direction\":" + quoted (scaleDirectionKey (direction))
+                 + ",\"directionName\":" + quoted (scaleDirectionName (direction))
+                 + ",\"notesPlayed\":" + std::to_string (played.size())
+                 + ",\"degreesPlayed\":" + std::to_string (reading.degreesPlayed)
+                 + ",\"complete\":" + (reading.complete ? "true" : "false")
+                 + ",\"following\":" + (reading.following() ? "true" : "false")
+                 + ",\"named\":" + (reading.named() ? "true" : "false")
+                 /*  Null rather than -1 while the run still follows something,
+                     for the reason `CompEvaluation::fit` crosses as null: a
+                     reading with nothing to report says nothing, not nought. */
+                 + ",\"divergedAt\":" + orNull (reading.divergedAt)
+                 + ",\"expectedNext\":" + jsonArray (reading.expectedNext,
+                                                     [] (PitchClass pitchClass)
+                   {
+                       return std::to_string (pitchClass);
+                   })
+                 + ",\"expectedNames\":" + jsonArray (reading.expectedNext,
+                                                      [preferSharps] (PitchClass pitchClass)
+                   {
+                       return quoted (pitchClassName (pitchClass, preferSharps
+                                                                     ? Accidental::sharps
+                                                                     : Accidental::flats));
+                   })
+                 /*  **Never trimmed to one.** Several scales genuinely fit a
+                     chord, and until a run has gone far enough several still
+                     follow it - `ScaleReading`'s own rule. */
+                 + ",\"couldBe\":" + jsonArray (reading.couldBe,
+                                                [preferSharps, direction] (const Scale& scale)
+                   {
+                       return scaleJson (scale, preferSharps, direction);
+                   })
+                 + ",\"offered\":" + std::to_string (acceptable.size()) + "}");
 }
 
 } // namespace jazz::api

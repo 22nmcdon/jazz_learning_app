@@ -2511,7 +2511,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
           <div class="menu-group">
             <span class="menu-title">About</span>
             <div class="colophon">
-              <span>Engine: <code>modules/core_engine</code> - 715 unit tests, no JUCE.</span>
+              <span>Engine: <code>modules/core_engine</code> - 726 unit tests, no JUCE.</span>
               <span id="colophonEngine"></span>
               <span id="colophonFraming"></span>
               <span id="colophonBuild"></span>
@@ -5305,10 +5305,30 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
 
     var note = Number(key.dataset.note);
 
+    /*  **The drill frame answers first, and the two tests below it are now
+        asked only when it is not drilling.** `applyFrame` deliberately leaves
+        In time and the mode exactly as the player set them - a frame is
+        somewhere you go and come back from - so with either armed every note
+        struck in this frame used to be taken by the branch below and handed to
+        the comping evaluator or the line reader, and the drill saw nothing at
+        all. A drill has no clock and no band, so it cannot be the comp's note
+        however the transport is set.
+
+        A scale is struck and in order; a voicing drill latches, so it falls
+        through to the same gesture chord practice reads. */
+    var drilling = state.frame === "drills";
+
+    if (drilling && drillIsScales(drill.set)) {
+      playNote(note, 0.8);
+      window.setTimeout(function () { if (!pedal.down) stopNote(note); }, 320);
+      drillNotePlayed(note);
+      return;
+    }
+
     // A line is played, not held. In solo mode a click is one note that sounds
     // and lets go, rather than a key that stays down waiting for the rest of a
     // chord - so the same widget serves both without a second keyboard.
-    if (state.mode === "solo") {
+    if (!drilling && state.mode === "solo") {
       playNote(note, 0.8);
       window.setTimeout(function () { if (!pedal.down) stopNote(note); }, 320);
       soloNotePlayed(note);
@@ -5318,7 +5338,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     // Comping is struck too. A pointer plays one key at a time however fast it
     // is clicked, so a mouse comp is a one-note hit - and the analyser's own
     // "play a full voicing" is exactly the right thing to say about it.
-    if (transport.inTime) {
+    if (!drilling && transport.inTime) {
       playNote(note, 0.8);
       window.setTimeout(function () { if (!pedal.down) stopNote(note); }, 320);
       compNotePlayed(note);
@@ -5358,6 +5378,10 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
   });
 
   el.clearKeys.addEventListener("click", function () {
+    /*  "Clear" means clear, and in a scale drill what there is to clear is the
+        run rather than the hand: nothing is held, so without this the only way
+        out of a diverged run would be to leave the task and come back. */
+    drill.run = [];
     state.heldNotes = [];
     // "Clear" means clear: the pedal does not get to hold anything back.
     pedal.holding = [];
@@ -11962,7 +11986,21 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
         reading each of them against the bar - so a block chord is four
         readings and one gesture, rather than one voicing or four unrelated
         notes. `soloNotePlayed` works the gesture out from its own clock. */
-    if (state.mode === "solo") {
+    /*  The drill frame first, for the reason the on-screen handler gives: In
+        time and the mode are left as the player set them when the frame
+        changes, so both tests below have to be asked about a frame that is not
+        drilling or they swallow the drill's notes. */
+    var drilling = state.frame === "drills";
+
+    if (drilling && drillIsScales(drill.set)) {
+      midi.velocities[note] = midi.velocities[note] || 0.8;
+      if (midi.held.indexOf(note) === -1) midi.held.push(note);
+      playNote(note, velocityOf(note));
+      drillNotePlayed(note);
+      return;
+    }
+
+    if (!drilling && state.mode === "solo") {
       midi.velocities[note] = midi.velocities[note] || 0.8;
       if (midi.held.indexOf(note) === -1) midi.held.push(note);
       playNote(note, velocityOf(note));
@@ -11973,7 +12011,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     /*  Comping: struck and let go, not held. Every gesture is its own chord -
         where the static path below deliberately keeps adding to one, because
         there a voicing is something you hold while it is read. */
-    if (transport.inTime) {
+    if (!drilling && transport.inTime) {
       midi.velocities[note] = midi.velocities[note] || 0.8;
       if (midi.held.indexOf(note) === -1) midi.held.push(note);
       playNote(note, velocityOf(note));
@@ -12293,6 +12331,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     reach: 14,         // semitones; the engine's own default until told otherwise
     loose: false,
     gap: [],           // chords committed into a transition's gap, in order
+    run: [],           // notes struck in a scale drill, in strike order
     asking: "",        // the question outstanding, so a slow answer cannot win
     shownFor: "",      // which task the walk through the hints is on
     shownIndex: 0,
@@ -12309,9 +12348,20 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     return !!(set && set.pairs);
   }
 
+  /** Whether the chosen set asks for a scale rather than a voicing or a pair.
+
+      The same feature detection one kind further on: a scale set carries
+      `scales`. Three kinds now go through one picker, which is the point at
+      which this dispatch is named rather than extended again - a fourth would
+      want a `drillKind(set)` returning one of them instead of three
+      predicates asked in order. */
+  function drillIsScales(set) {
+    return !!(set && set.scales);
+  }
+
   function drillTasks() {
     if (!drill.set) return [];
-    return drill.set.pairs || drill.set.tasks || [];
+    return drill.set.pairs || drill.set.scales || drill.set.tasks || [];
   }
 
   function drillTask() {
@@ -12345,7 +12395,9 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
         picker beside it would be the same question asked twice - and the sets
         differ in what they ask for rather than in what they are for. An engine
         with no transitions sends no key and the menu is as it was. */
-    drill.sets = (answer.sets || []).concat(answer.transitionSets || []);
+    drill.sets = (answer.sets || [])
+                   .concat(answer.transitionSets || [])
+                   .concat(answer.scaleSets || []);
     drill.reach = answer.reach;   // clamped there, so the page shows what is true
 
     fillDrillPicker();
@@ -12366,6 +12418,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
   function chooseDrillSet(key) {
     // Switching sets abandons whatever was being built in the old one.
     drill.gap = [];
+    drill.run = [];
 
     var found = null;
 
@@ -12411,12 +12464,43 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
         that does nothing is worse than one that is missing. The reach still
         governs the voicing sets, so it is hidden rather than reset. */
     var transitions = drillIsTransitions(drill.set);
+    var scales = drillIsScales(drill.set);
 
     el.drillAddChord.hidden = true;
 
-    el.drillHandsGroup.hidden = transitions;
-    el.drillLooseGroup.hidden = transitions;
-    el.drillNext.textContent = transitions ? "Next pair" : "Next chord";
+    /*  Your hands are dead for a scale too, and for a plainer reason than a
+        pair: a scale is one note at a time, so there is nothing for a hand span
+        to rule out - which is also why the engine applies no reach to these
+        sets and reports no `outOfReach` for them. */
+    el.drillHandsGroup.hidden = transitions || scales;
+    el.drillLooseGroup.hidden = transitions || scales;
+    el.drillNext.textContent = transitions ? "Next pair" : (scales ? "Next scale" : "Next chord");
+
+    if (scales) {
+      el.drillSetNote.textContent = drill.set.summary;
+
+      if (!task) {
+        el.drillAsk.textContent = "That set has no scales in it.";
+        el.drillProgress.textContent = drill.set.name;
+        showChartHead(drill.set.name, "Drills", "empty");
+        return;
+      }
+
+      /*  Two prompts, one type: a named scale asks whether you know the shape,
+          a chord asks whether you can find it. The direction is said out loud
+          because it is part of what is being asked - a run the other way is
+          not this task's answer. */
+      el.drillAsk.textContent =
+        (task.asksAChord ? "Play a scale that fits " + task.chord
+                         : "Play " + task.prompt)
+        + ", " + task.directionName + ".";
+
+      el.drillProgress.textContent = drill.set.name + " - " + (drill.at + 1)
+                                   + " of " + drillTasks().length;
+      showChartHead(drill.set.name, "Drills",
+                    (drill.at + 1) + " of " + drillTasks().length);
+      return;
+    }
 
     if (transitions) {
       el.drillSetNote.textContent = drill.set.summary;
@@ -12453,12 +12537,38 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
       return;
     }
 
-    el.drillAsk.textContent = "Play " + task.chord + " as a " + task.shapeName + ".";
-    el.drillProgress.textContent = drill.set.name + " - " + (drill.at + 1)
-                                 + " of " + drillTasks().length;
+    /*  **Where you are in the progression, when the set is one.** Twelve
+        tasks that are really four ii-V-Is used to read as "5 of 12", which
+        says nothing about the thing being practised. The engine sends the
+        grouping, so the page counts rather than guesses, and the chords of the
+        progression are named beside the one being asked for - that is the
+        whole of what was missing. */
+    var tasks = drillTasks();
+    var group = drill.set.progression || 1;
 
-    showChartHead(drill.set.name, "Drills",
-                  (drill.at + 1) + " of " + drillTasks().length);
+    el.drillAsk.textContent = "Play " + task.chord + " as a " + task.shapeName + ".";
+
+    if (group > 1) {
+      var start = Math.floor(drill.at / group) * group;
+      /*  Plain symbols: `writeChord` writes accidentals into a DOM node as
+          glyph spans rather than returning a string, and this line is one
+          `textContent`. The ask has always been written this way. */
+      var chords = tasks.slice(start, start + group).map(function (one) {
+        return one.chord;
+      });
+
+      el.drillAsk.textContent += "  In " + chords.join(" ") + ".";
+    }
+
+    var position = group > 1
+                     ? (Math.floor(drill.at / group) + 1) + " of "
+                       + Math.ceil(tasks.length / group)
+                       + ", chord " + ((drill.at % group) + 1) + " of " + group
+                     : (drill.at + 1) + " of " + tasks.length;
+
+    el.drillProgress.textContent = drill.set.name + " - " + position;
+
+    showChartHead(drill.set.name, "Drills", position);
   }
 
   function drillReachName(semitones) {
@@ -12482,6 +12592,11 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
 
     if (drillIsTransitions(drill.set)) {
       await readTransitionAttempt(task);
+      return;
+    }
+
+    if (drillIsScales(drill.set)) {
+      await readScaleRun(task);
       return;
     }
 
@@ -12690,6 +12805,11 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
       return;
     }
 
+    if (drillIsScales(drill.set)) {
+      await showDrillScale(task);
+      return;
+    }
+
     var answer = await call("jazzDrillHints",
                             ["string", "string", "string", "number", "number", "number", "number"],
                             [task.chord, task.shape, state.heldNotes.join(","),
@@ -12745,6 +12865,203 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     analyseVoicing();
   }
 
+  /** A note struck in a scale drill: appended to the run, in strike order.
+
+      **The third sibling of `soloNotePlayed` and `compNotePlayed`**, and it
+      exists for the reason those do rather than as a convenience: a scale is
+      *struck*, not held, so it cannot be read from anything the page already
+      keeps. Both candidates were checked and neither works.
+      `state.heldNotes` is sorted on every note, which destroys the one thing
+      this reading needs; `midi.chord` is reset the moment everything is
+      released, so a non-legato scale on a MIDI keyboard never accumulates past
+      one note - while the on-screen keys latch and would accumulate the lot.
+      The two inputs would have behaved differently, which is the one thing the
+      one-input-interface rule forbids.
+
+      Nothing trims it. A diverged run stays diverged until *Clear* or the next
+      task, which is deliberate: the engine reports where it went wrong, and
+      quietly dropping the wrong note would be the page deciding that a slip did
+      not happen. */
+  function drillNotePlayed(note) {
+    drill.run.push(note);
+    readDrillAttempt();
+  }
+
+  /** Where a cycle of pitch classes sits on a keyboard, starting near @p base.
+
+      Each note is placed within a tritone of the one before, so an ascending
+      cycle rises and a descending one falls out of the same arithmetic - and
+      up-and-down turns around where the cycle does. Placing each note at "the
+      lowest one above the last" instead would have walked a descending scale
+      *upwards* in sevenths, which is the shape of the engine's cycle rather
+      than the shape of the scale.
+
+      The reading is octave-blind, so this is only ever about what to show and
+      sound. It is not what anything is marked against. */
+  function notesFromCycle(cycle, base) {
+    if (!cycle || !cycle.length) return [];
+
+    var notes = [base + (((cycle[0] - pitchClass(base)) + 12) % 12)];
+
+    for (var i = 1; i < cycle.length; i++) {
+      var step = ((cycle[i] - pitchClass(notes[i - 1])) + 12) % 12;
+      notes.push(notes[i - 1] + (step <= 6 ? step : step - 12));
+    }
+
+    return notes;
+  }
+
+  /** Plays @p notes one after another, which is what showing a scale means.
+
+      **Not a clock, and not the transport's business.** The drill frame has no
+      clock on purpose; this is the same `setTimeout` the keyboard handlers
+      already use to let a struck note go, laid out in a short ladder. Nothing
+      is booked, nothing is swung, and no beat is counted - a scale sounded in
+      order is a demonstration rather than a performance. */
+  function arpeggiate(notes) {
+    notes.forEach(function (note, index) {
+      window.setTimeout(function () {
+        playNote(note, 0.75);
+        window.setTimeout(function () { if (!pedal.down) stopNote(note); }, 300);
+      }, index * 150);
+    });
+  }
+
+  /** Reads the run against the scale this task asked for.
+
+      Guarded with `drill.asking` the same way the voicing and pair readings
+      are, and for the same reason: an engine call is a promise over the app's
+      bridge, so two notes struck quickly can come back in the other order and
+      leave the verdict describing a run that has moved on. */
+  async function readScaleRun(task) {
+    if (!drill.run.length) {
+      el.drillRead.hidden = true;
+      return;
+    }
+
+    var run = drill.run.join(",");
+    var askingAbout = task.prompt + "|" + task.direction + "|" + run;
+    drill.asking = askingAbout;
+
+    var answer = await call("jazzDrillScaleAttempt",
+                            ["string", "number", "string", "string", "string", "string"],
+                            [task.definition || "", task.tonic || 0, task.chord || "",
+                             task.direction || "ascending", drill.set.style || "", run]);
+
+    if (answer === null || !answer.ok || drill.asking !== askingAbout) return;
+
+    el.drillRead.hidden = false;
+    el.drillSaid.textContent = "";
+
+    var named = answer.couldBe.length === 1 ? answer.couldBe[0].name : "";
+    var verdict;
+
+    if (answer.complete) {
+      /*  The scale you played, named - which on a chord-prompted task is the
+          whole answer: several scales fit a Dm7 and the app says which one
+          came out, rather than marking you against the one it would have
+          picked. */
+      verdict = "That is " + (named || answer.couldBe[0].name) + ".";
+    } else if (!answer.following) {
+      /*  Where it left the scale and what was wanted there. A count of
+          positions, not a score - there is no number here that says how well
+          anything was played. */
+      verdict = "Not this one: " + answer.expectedNames.join(" or ")
+              + " comes next, after " + answer.degreesPlayed
+              + (answer.degreesPlayed === 1 ? " note." : " notes.");
+    } else if (named) {
+      verdict = named + " so far - " + answer.degreesPlayed + " of "
+              + answer.couldBe[0].pass + ".";
+    } else {
+      verdict = answer.degreesPlayed
+              + (answer.degreesPlayed === 1 ? " note in" : " notes in")
+              + ", and still " + answer.couldBe.length + " scales it could be.";
+    }
+
+    el.drillVerdict.textContent = verdict;
+    el.drillVerdict.classList.toggle("met", !!answer.complete);
+
+    el.drillPlayed.textContent = drill.run.map(noteName).join(" ");
+
+    /*  The candidates still standing, when more than one is. Capped at the
+        three the chord mode's finding row shows: a player mid-run reads one
+        line, and naming nine scales would be a list rather than a reading. */
+    if (!answer.complete && answer.couldBe.length > 1) {
+      answer.couldBe.slice(0, 3).forEach(function (scale) {
+        var item = document.createElement("li");
+        item.textContent = scale.name + " - " + scale.notes.join(" ");
+        el.drillSaid.appendChild(item);
+      });
+    }
+  }
+
+  /** "Show me one", for a scale: named, lit and sounded in order.
+
+      **Named `showDrillScale` and not `showScale`, which is already taken** by
+      the bar dialog's scale picker. A second `showScale` did not collide at
+      parse time, it silently replaced the first - so opening the scales panel
+      called this instead and threw on a `drill.set` that is null in the chart
+      frame. The smoke test's "the page reported nothing broken" is what caught
+      it, which is the check earning its place.
+
+      The **same call that marks the run**, handed nothing - so the scale the
+      app shows cannot differ from the one it marks against. That is the
+      property `meets` has for voicings, arrived at by having one endpoint
+      rather than by keeping two in step.
+
+      Pressing again walks to the next candidate, which on a chord-prompted
+      task is the point: *a* scale that fits is the answer, not *the* one. */
+  async function showDrillScale(task) {
+    var answer = await call("jazzDrillScaleAttempt",
+                            ["string", "number", "string", "string", "string", "string"],
+                            [task.definition || "", task.tonic || 0, task.chord || "",
+                             task.direction || "ascending", drill.set.style || "", ""]);
+
+    if (answer === null || !answer.ok) return;
+
+    el.drillHintText.hidden = false;
+
+    if (!answer.couldBe.length) {
+      /*  A disagreement worth saying out loud on a task the menu offered, the
+          same way the voicing hint says it: the set said this is practisable
+          and the answer cannot find a scale for it. */
+      el.drillHintText.textContent = "No scale in that style fits " + task.prompt + ".";
+      return;
+    }
+
+    var key = task.prompt + "/" + task.direction + "/" + answer.couldBe.length;
+    drill.shownIndex = drill.shownFor === key
+                         ? (drill.shownIndex + 1) % answer.couldBe.length : 0;
+    drill.shownFor = key;
+
+    var chosen = answer.couldBe[drill.shownIndex];
+
+    el.drillHintText.textContent =
+      chosen.name + " - " + chosen.notes.join(" ")
+      + (answer.couldBe.length > 1
+           ? ".  Press again for another of " + answer.couldBe.length + "."
+           : ".");
+
+    /*  Lit as a shape and sounded in order, because a scale is both: the keys
+        show the hand position and the ladder shows which way it goes. The run
+        is cleared first - what the app just played is not your attempt at it. */
+    drill.run = [];
+    stopAllNotes();
+
+    /*  From middle C, so the tonic lands in the octave above it and a
+        two-octave keyboard holds the whole of a seven-note scale.
+        `ensureNotesVisible` widens the drawing if a shape runs past the end,
+        which is the same thing the voicing hint relies on. */
+    var notes = notesFromCycle(chosen.cycle, 60);
+
+    state.heldNotes = notes.slice().sort(function (a, b) { return a - b; });
+    ensureNotesVisible(state.heldNotes);
+    paintKeyboard();
+    arpeggiate(notes);
+
+    el.drillRead.hidden = true;
+  }
+
   function nextDrillTask(step) {
     /*  Through `drillTasks` rather than `drill.set.tasks`, which is undefined
         on a transition set - so the modulo produced NaN and the pair never
@@ -12760,6 +13077,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     // The hand that answered the last question is not an answer to this one,
     // and neither is anything committed into the last pair's gap.
     drill.gap = [];
+    drill.run = [];
     state.heldNotes = [];
     pedal.holding = [];
     stopAllNotes();
@@ -12959,6 +13277,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
   el.drillRestart.addEventListener("click", function () {
     drill.at = 0;
     drill.gap = [];
+    drill.run = [];
     showDrillTask();
   });
 

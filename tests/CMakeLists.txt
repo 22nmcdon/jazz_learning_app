@@ -23,7 +23,8 @@ add_executable(jazz_core_tests
     EngineApiTests.cpp
     DrillTests.cpp
     VoicingCatalogueTests.cpp
-    TransitionTests.cpp)
+    TransitionTests.cpp
+    ScalePracticeTests.cpp)
 
 target_link_libraries(jazz_core_tests PRIVATE jazz::core_engine jazz::engine_api)
 target_include_directories(jazz_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

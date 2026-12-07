@@ -532,6 +532,7 @@ const std::vector<DrillSet>& drillSets()
             set.name = "Rootless ii-V-I";
             set.summary = "The left hand's ii-V-I, round four keys. No root - that is the "
                           "bass player's note.";
+            set.progressionLength = 3;
 
             for (auto i = 0; i < 4; ++i)
             {
@@ -580,6 +581,72 @@ const std::vector<DrillSet>& drillSets()
         }
 
         {
+            /*  The turnaround every standard ends on, and the first progression
+                a player needs under the hands rather than in the head.  */
+            DrillSet set;
+            set.key = "turnaround-i-vi-ii-v";
+            set.name = "I-vi-ii-V turnaround";
+            set.summary = "The last two bars of almost every standard, round four keys. "
+                          "Four chords, one progression at a time.";
+            set.progressionLength = 4;
+
+            for (auto i = 0; i < 4; ++i)
+            {
+                const auto step = inFourths()[static_cast<std::size_t> (i)];
+                set.tasks.push_back (taskOf ("Cmaj7", VoicingType::rootlessLeftHand, step));
+                set.tasks.push_back (taskOf ("Am7", VoicingType::rootlessLeftHand, step));
+                set.tasks.push_back (taskOf ("Dm7", VoicingType::rootlessLeftHand, step));
+                set.tasks.push_back (taskOf ("G7", VoicingType::rootlessLeftHand, step));
+            }
+
+            built.push_back (set);
+        }
+
+        {
+            /*  The minor ii-V-i, which is a different set of shapes rather than
+                the major one moved: the ii is half-diminished and the V is
+                altered, and neither is reachable by transposing a major ii-V.  */
+            DrillSet set;
+            set.key = "minor-ii-v-i";
+            set.name = "Minor ii-V-i";
+            set.summary = "Half-diminished, altered, minor 9th - round four keys. Not the "
+                          "major ii-V-I moved: different shapes.";
+            set.progressionLength = 3;
+
+            for (auto i = 0; i < 4; ++i)
+            {
+                const auto step = inFourths()[static_cast<std::size_t> (i)];
+                set.tasks.push_back (taskOf ("Dm7b5", VoicingType::rootlessLeftHand, step));
+                set.tasks.push_back (taskOf ("G7alt", VoicingType::rootlessLeftHand, step));
+                set.tasks.push_back (taskOf ("Cm9", VoicingType::rootlessLeftHand, step));
+            }
+
+            built.push_back (set);
+        }
+
+        {
+            /*  The backdoor cadence, which is the same device `Transitions.cpp`
+                offers as an insert - practised here as a progression rather
+                than recognised there as a way across a gap.  */
+            DrillSet set;
+            set.key = "backdoor-cadence";
+            set.name = "The backdoor cadence";
+            set.summary = "iv-bVII-I, the way into the tonic that is not a ii-V. Round four "
+                          "keys, left hand.";
+            set.progressionLength = 3;
+
+            for (auto i = 0; i < 4; ++i)
+            {
+                const auto step = inFourths()[static_cast<std::size_t> (i)];
+                set.tasks.push_back (taskOf ("Fm7", VoicingType::rootlessLeftHand, step));
+                set.tasks.push_back (taskOf ("Bb7", VoicingType::rootlessLeftHand, step));
+                set.tasks.push_back (taskOf ("Cmaj7", VoicingType::rootlessLeftHand, step));
+            }
+
+            built.push_back (set);
+        }
+
+        {
             /*  **The chord whose 3rd nobody plays.** A dominant 11th's major
                 3rd sits a minor 9th under its natural 11th, so the voicing a
                 player reaches for is the major 7th a whole step below the root
@@ -620,15 +687,49 @@ const DrillSet& drillSetFor (std::string_view key)
     return catalogue.front();
 }
 
+int DrillSet::progressionSize() const
+{
+    if (progressionLength < 1 || tasks.empty())
+        return 1;
+
+    return std::min (progressionLength, static_cast<int> (tasks.size()));
+}
+
 std::vector<DrillTask> tasksWithin (const DrillSet& set, int reachSemitones)
 {
     std::vector<DrillTask> playable;
 
-    for (auto task : set.tasks)
-    {
-        task.reachSemitones = reachSemitones;
+    /*  A progression is kept whole or dropped whole. Filtering task by task
+        reads as the obvious thing and is wrong the moment `progressionLength`
+        is above 1: one chord of a ii-V-I that this hand cannot reach would
+        leave a two-chord progression behind and shift every group after it, so
+        a page would show "2 of 3" against the wrong chord and nothing would
+        look broken. A player who cannot reach the V cannot practise the
+        ii-V-I, and saying so is the honest answer.
+    */
+    const auto group = static_cast<std::size_t> (set.progressionSize());
 
-        if (canBePlayed (task))
+    for (std::size_t start = 0; start < set.tasks.size(); start += group)
+    {
+        const auto end = std::min (start + group, set.tasks.size());
+
+        std::vector<DrillTask> progression;
+
+        for (auto i = start; i < end; ++i)
+        {
+            auto task = set.tasks[i];
+            task.reachSemitones = reachSemitones;
+
+            if (! canBePlayed (task))
+            {
+                progression.clear();
+                break;
+            }
+
+            progression.push_back (std::move (task));
+        }
+
+        for (auto& task : progression)
             playable.push_back (std::move (task));
     }
 

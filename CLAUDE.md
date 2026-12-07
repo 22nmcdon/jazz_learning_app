@@ -67,6 +67,14 @@ Three layers, as separate modules. Do not blur this boundary.
 - **There is one UI: `web/index.html`.** The JUCE component UI was removed. Don't
   reintroduce a second implementation of a screen — a visual change belongs in
   `web/index.html`.
+- **Three kinds of set, one picker, and the dispatch is now at its limit.**
+  *What to practise* is one question, so a voicing set, a transition set and a
+  scale set all come back on `drillSets`' own response and fill one menu — each
+  feature-detected on the data it carries (`tasks`, `pairs`, `scales`) rather
+  than on a flag or a call's name, which is also what lets the page work against
+  an engine that knows about fewer of them. Three predicates asked in order is
+  the most this should carry: a fourth kind wants one `drillKind(set)` returning
+  which it is, not `drillIsSomethingElse`.
 - **One page, two frames — and a frame is not a third mode.** `state.frame` is
   `chart` or `drills`; `state.mode` is still `chords` or `solo` and both of its
   values are about a chart. A drill has no chart in it at all, which is the
@@ -431,6 +439,40 @@ re-plan something finished or assume something unfinished is done.
   so the app cannot set a task it would refuse to pass. Two invariants carry
   it, in `DrillTests.cpp`: every example or hint offered passes the task it was
   offered for, and every task in every set is satisfiable by the hand it names.
+- **Scale and mode drills** — done: `ScalePractice.h` in core,
+  `drillScaleAttempt` on the wire, a third kind of set in the same *What to
+  practise* picker. Read `docs/DRILLS.md` before touching any of it. The rules:
+  **a scale is read as an ordered, tonic-anchored, octave-blind pitch-class
+  cycle**, and all three are load-bearing — a *set* of notes cannot mark a mode
+  drill because the modes of one parent are the same seven pitch classes, and
+  `modesOf` is the proof rather than the analogy, being implemented by mask
+  equality; **the tonic is what separates the rotations**, so D Dorian is not C
+  Ionian; and **the octave is not asked for, so it is not marked**. Measured, 348
+  distinct cycles over 29 definitions × 12 tonics with no collisions, so a
+  complete run names exactly one scale — checked exhaustively for the reason
+  `diminishedRelationTo` is. **One call is both the mark and the answer**: handed
+  an empty run `drillScaleAttempt` returns the acceptable scales and their
+  tonics, which is what *Show me one* reads, so a hint cannot drift from the
+  mark. **An immediate repeated note is tolerated and nothing else is.** A task
+  carries a scale **or** a chord, never both and never neither, and a
+  chord-prompted task passes **any** scale the suggester offers, naming the one
+  played — `TransitionReading::couldBe` one domain over. **The page needed a new
+  buffer**, `drill.run`, because `state.heldNotes` is sorted and `midi.chord`
+  resets on release, so neither can hold a sequence; it is fed by
+  `drillNotePlayed`, the third sibling of `soloNotePlayed` and `compNotePlayed`.
+- **A progression is a field on `DrillSet`, not a third type** —
+  `progressionLength`, because the question has not changed: still *play this
+  chord as this shape*, one at a time, marked as before. Only **`tasksWithin`**
+  had to change, and its old behaviour failed silently: filtering task by task
+  left a two-chord ii-V-I behind and misaligned every group after it, so a
+  progression is now dropped whole or kept whole.
+- **The drill frame is asked before the clock and before the mode.** `applyFrame`
+  leaves In time and `state.mode` exactly as the player set them, so both input
+  handlers testing `transport.inTime` first meant every note struck in the drill
+  frame went to the comping evaluator and the drill saw nothing. A drill has no
+  clock and no band, so it cannot be the comp's note however the transport is
+  set. The smoke test arms In time deliberately, because nothing shows the bug
+  otherwise.
 - **Transitions** — done in core, the wire and the page; **bebop and gospel**,
   and the next style is asked about first. `Transitions.h`, `drillTransitions`
   on the wire, a set per style in the same *What to practise* picker.

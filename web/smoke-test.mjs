@@ -4807,6 +4807,233 @@ try {
     check("an empty gap shows no verdict at all",
           await drills.locator("#drillRead").isHidden());
 
+    /*  **A progression says where you are in it.** Twelve tasks that are
+        really four ii-V-Is used to read as "5 of 12", which says nothing about
+        the thing being practised. The engine sends the grouping and the page
+        counts from it, so the chords of the progression are named beside the
+        one being asked for.  */
+    await drills.selectOption("#drillSet", "rootless-ii-v-i");
+    await drills.waitForFunction(
+      () => /chord \d+ of \d+$/.test(document.querySelector("#drillProgress").textContent),
+      null, { timeout: 10000 });
+
+    const groupedAsk = (await drills.locator("#drillAsk").textContent()).trim();
+    const groupedAt = (await drills.locator("#drillProgress").textContent()).trim();
+
+    check(`a progression names its chords beside the one asked for (${groupedAsk})`,
+          /^Play Dm7 as a .+\.  In Dm7 G7 Cmaj7\.$/.test(groupedAsk));
+    check(`and says which chord of which progression (${groupedAt})`,
+          /- 1 of 4, chord 1 of 3$/.test(groupedAt));
+
+    await drills.locator("#drillNext").click();
+    await drills.waitForFunction(
+      () => /chord 2 of 3$/.test(document.querySelector("#drillProgress").textContent),
+      null, { timeout: 10000 });
+
+    check("and moving on moves within the progression",
+          /- 1 of 4, chord 2 of 3$/.test(
+            (await drills.locator("#drillProgress").textContent()).trim()));
+
+    /*  **A drill reads the keyboard with In time armed**, which it did not.
+        `applyFrame` leaves In time exactly as the player set it - a frame is
+        somewhere you go and come back from - but both input handlers tested
+        `transport.inTime` before they tested the frame, so every note struck
+        in this frame went to the comping evaluator and the drill saw nothing
+        at all. Armed here on purpose, because the bug is invisible otherwise.  */
+    await drills.locator("#frameChart").click();
+    await drills.waitForFunction(
+      () => !document.querySelector("#chartSheet").hidden, null, { timeout: 10000 });
+    await drills.locator("#playLive").click();
+    await drills.locator("#frameDrills").click();
+    await drills.waitForFunction(
+      () => !document.querySelector("#drillSection").hidden, null, { timeout: 10000 });
+
+    //  The picker is a popover and `applyFrame` closes it on the way out, so
+    //  it has to be opened again before the set can be chosen.
+    await drills.locator("#drillButton").click();
+    await drills.selectOption("#drillSet", "rootless-11ths");
+    await drills.waitForFunction(
+      () => /^Play \S*m11 /.test(document.querySelector("#drillAsk").textContent),
+      null, { timeout: 10000 });
+
+    for (const note of [58, 62, 65, 69]) {
+      await drills.locator(`#keyboard .key[data-note="${note}"]`).click();
+    }
+
+    await drills.waitForFunction(
+      () => !document.querySelector("#drillRead").hidden
+            && /\S/.test(document.querySelector("#drillVerdict").textContent),
+      null, { timeout: 15000 });
+
+    check("a voicing drill is read with In time armed",
+          /\S/.test((await drills.locator("#drillVerdict").textContent()).trim()));
+
+    //  And a scale run too, which is the path that has no latch to fall back on.
+    await drills.locator("#clearKeys").click();
+    await drills.selectOption("#drillSet", "modes-of-major");
+    await drills.waitForFunction(
+      () => /^Play C Ionian, ascending\.$/.test(document.querySelector("#drillAsk").textContent),
+      null, { timeout: 10000 });
+
+    for (const note of [60, 62, 64, 65, 67, 69, 71]) {
+      await drills.locator(`#keyboard .key[data-note="${note}"]`).click();
+    }
+
+    await drills.waitForFunction(
+      () => /^That is C Ionian\.$/.test(document.querySelector("#drillVerdict").textContent),
+      null, { timeout: 15000 });
+
+    check("and so is a scale run",
+          (await drills.locator("#drillVerdict").textContent()).trim() === "That is C Ionian.");
+
+    //  Back to Static, so nothing below inherits a clock it did not ask for.
+    await drills.locator("#frameChart").click();
+    await drills.waitForFunction(
+      () => !document.querySelector("#chartSheet").hidden, null, { timeout: 10000 });
+    await drills.locator("#playStatic").click();
+    await drills.locator("#frameDrills").click();
+    await drills.waitForFunction(
+      () => !document.querySelector("#drillSection").hidden, null, { timeout: 10000 });
+    await drills.locator("#drillButton").click();
+    await drills.locator("#clearKeys").click();
+
+    /*  The scale sets, which are the third question the same frame asks - and
+        the one worth driving in a real browser rather than only in C++,
+        because the run is a *sequence* and nothing the page already kept
+        could hold one. `state.heldNotes` is sorted on every note and
+        `midi.chord` is reset on release, so this is the check that the run
+        buffer is actually accumulating in strike order.  */
+    await drills.selectOption("#drillSet", "modes-of-major");
+    await drills.waitForFunction(
+      () => /^Play \S+ \S+, ascending\.$/.test(document.querySelector("#drillAsk").textContent),
+      null, { timeout: 10000 });
+
+    const scaleAsk = (await drills.locator("#drillAsk").textContent()).trim();
+
+    check(`a scale set asks for a scale and says which way (${scaleAsk})`,
+          /^Play C Ionian, ascending\.$/.test(scaleAsk));
+    check("the hand and strictness settings are hidden for a scale",
+          await drills.locator("#drillHandsGroup").isHidden()
+            && await drills.locator("#drillLooseGroup").isHidden());
+    check("the next button names what comes next",
+          (await drills.locator("#drillNext").textContent()).trim() === "Next scale");
+
+    /*  **The mode case, in the browser.** C major's own notes pass C Ionian;
+        the same seven pitch classes starting on D do not, because D Dorian is
+        a different scale with the same mask. This is the design's whole claim
+        and the keyboard is where it has to hold.  */
+    for (const note of [60, 62, 64, 65, 67, 69, 71]) {
+      await drills.locator(`#keyboard .key[data-note="${note}"]`).click();
+    }
+
+    await drills.waitForFunction(
+      () => !document.querySelector("#drillRead").hidden
+            && /^That is /.test(document.querySelector("#drillVerdict").textContent),
+      null, { timeout: 15000 });
+
+    const ionian = (await drills.locator("#drillVerdict").textContent()).trim();
+
+    check(`a scale played in order is named (${ionian})`, ionian === "That is C Ionian.");
+    check("and the run is shown in the order it was struck",
+          (await drills.locator("#drillPlayed").textContent()).trim()
+            === "C4 D4 E4 F4 G4 A4 B4");
+
+    //  Clear means clear the run: nothing is held, so without it a diverged
+    //  run could only be escaped by leaving the task.
+    await drills.locator("#clearKeys").click();
+    await drills.waitForFunction(
+      () => document.querySelector("#drillRead").hidden, null, { timeout: 10000 });
+
+    check("clearing takes the run and the reading away",
+          await drills.locator("#drillRead").isHidden());
+
+    /*  The same seven notes from the wrong one. The first note already leaves
+        C Ionian's cycle, so this diverges at nought - which is the honest
+        answer and the one a set comparison could never give.  */
+    for (const note of [62, 64, 65, 67]) {
+      await drills.locator(`#keyboard .key[data-note="${note}"]`).click();
+    }
+
+    await drills.waitForFunction(
+      () => /^Not this one: /.test(document.querySelector("#drillVerdict").textContent),
+      null, { timeout: 15000 });
+
+    const wrongMode = (await drills.locator("#drillVerdict").textContent()).trim();
+
+    check(`the same notes from the wrong one is not the scale (${wrongMode})`,
+          /^Not this one: C comes next, after 0 notes\.$/.test(wrongMode));
+
+    /*  Octave-blind: the same pitch classes an octave down still pass. An
+        octave and not two, because the keyboard is drawn C3 to C5 by default
+        and `ensureNotesVisible` widens it for notes the *page* puts there, not
+        for a key a test wants to click - C2 simply is not in the document.  */
+    await drills.locator("#clearKeys").click();
+
+    for (const note of [48, 50, 52, 53, 55, 57, 59]) {
+      await drills.locator(`#keyboard .key[data-note="${note}"]`).click();
+    }
+
+    await drills.waitForFunction(
+      () => /^That is C Ionian\.$/.test(document.querySelector("#drillVerdict").textContent),
+      null, { timeout: 15000 });
+
+    check("the octave it is played in does not matter",
+          (await drills.locator("#drillVerdict").textContent()).trim() === "That is C Ionian.");
+
+    /*  Show me one, on a scale: named, its notes written out, and lit on the
+        keys as a shape.
+
+        **What is not checked here is that the notes sounded one after
+        another.** The oscillator hook is installed on the other page object in
+        this file, before its own `goto`, and this block makes its own page -
+        so asserting the ladder would mean a second copy of that harness for
+        one presentation detail. The shape being lit is the substantive half
+        and it is the half a player sees.  */
+    await drills.locator("#clearKeys").click();
+    await drills.locator("#showVoicing").click();
+    await drills.waitForFunction(
+      () => !document.querySelector("#drillHintText").hidden
+            && /\S/.test(document.querySelector("#drillHintText").textContent),
+      null, { timeout: 15000 });
+
+    const shownScale = (await drills.locator("#drillHintText").textContent()).trim();
+
+    check(`a scale is offered and spelled (${shownScale})`,
+          /^C Ionian - C D E F G A B\.$/.test(shownScale));
+
+    const lit = await drills.evaluate(
+      () => document.querySelectorAll('.key[aria-pressed="true"]').length);
+
+    check(`the whole scale is lit on the keys (${lit} keys)`, lit === 7);
+
+    /*  And the chord-prompted set, which is the other skill: any scale that
+        fits counts, and the page names the one that came out. Two notes in it
+        cannot know yet, which is the narrowing being visible.  */
+    await drills.selectOption("#drillSet", "scale-for-the-chord");
+    await drills.waitForFunction(
+      () => /^Play a scale that fits /.test(document.querySelector("#drillAsk").textContent),
+      null, { timeout: 10000 });
+
+    const chordAsk = (await drills.locator("#drillAsk").textContent()).trim();
+
+    check(`a chord-prompted set asks for a scale that fits (${chordAsk})`,
+          /^Play a scale that fits Dm7, ascending\.$/.test(chordAsk));
+
+    for (const note of [62, 64]) {
+      await drills.locator(`#keyboard .key[data-note="${note}"]`).click();
+    }
+
+    await drills.waitForFunction(
+      () => /scales it could be\.$/.test(document.querySelector("#drillVerdict").textContent),
+      null, { timeout: 15000 });
+
+    const narrowing = (await drills.locator("#drillVerdict").textContent()).trim();
+    const candidates = await drills.locator("#drillSaid li").count();
+
+    check(`two notes in, it says what it cannot know yet (${narrowing})`,
+          /^2 notes in, and still \d+ scales it could be\.$/.test(narrowing));
+    check(`and names what is still standing (${candidates} lines)`, candidates >= 2);
+
     //  Back to a voicing set, so the checks below run on the kind of task they
     //  were written for.
     await drills.selectOption("#drillSet", "rootless-11ths");

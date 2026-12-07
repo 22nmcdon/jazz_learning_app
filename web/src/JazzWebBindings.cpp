@@ -281,6 +281,16 @@ JAZZ_EXPORT const char* jazzDrillTransitionAttempt (const char* fromSymbol, cons
                                                     orEmpty (styleKey), orEmpty (playedSequence)));
 }
 
+JAZZ_EXPORT const char* jazzDrillScaleAttempt (const char* scaleName, int tonic,
+                                              const char* chordSymbol,
+                                              const char* directionKey, const char* styleKey,
+                                              const char* playedMidiCsv)
+{
+    return hold (jazz::api::drillScaleAttempt (orEmpty (scaleName), tonic,
+                                              orEmpty (chordSymbol), orEmpty (directionKey),
+                                              orEmpty (styleKey), orEmpty (playedMidiCsv)));
+}
+
 JAZZ_EXPORT const char* jazzDrillHints (const char* symbol, const char* shapeKey,
                                         const char* previousNotesCsv, int allowExtraExtensions,
                                         int reachSemitones, int anchorNote, int most)

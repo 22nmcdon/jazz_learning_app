@@ -238,6 +238,28 @@ turned out to need is in `docs/SOLO_PRACTICE.md`.
 
 ## Loose ends
 
+### `Scale::noteNames()` cannot be asked for sharps
+
+Found while putting the scale drills on the wire, and left alone deliberately.
+`Scale::name` takes an `Accidental`, so a scale offered for an `F#m7b5` can be
+titled "F# Locrian natural 2" — and `drillScaleAttempt` does exactly that, from
+the chord symbol's own spelling, because `ChordSymbol::toString` already
+remembers which the player wrote.
+
+`Scale::noteNames()` takes no such argument. Its own doc says scales that do not
+map onto seven letters — pentatonics, whole tone, diminished, bebop — "fall back
+to plain sharp or flat names", and the fallback is flats. So the drill shows
+**"F# Blues Scale — Gb A B C Db E"**: the title sharp and the notes flat, in one
+line.
+
+Not fixed here because `noteNames()` is shared theory — the bar dialog and solo
+practice read it too — so giving it an accidental is a change to what every
+reader of a scale sees, which wants its own look rather than riding along with a
+drill. The arithmetic is right either way; only the spelling is inconsistent,
+and only on the scales that have no seven-letter spelling.
+
+
+
 Small, verified, and none of them urgent.
 
 - ~~**`recogniseSubstitution`'s tie-break is accidental.**~~ **Fixed.** It kept

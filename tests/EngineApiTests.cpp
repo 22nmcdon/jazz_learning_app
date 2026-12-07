@@ -1574,6 +1574,76 @@ TEST ("every answer the wire gives is JSON, on the happy path and the sad one")
           drillTransitionAttempt ("nope", "Cmaj7", "bebop", "55,59"));
     good ("drillTransitionAttempt/ragged pipes",
           drillTransitionAttempt ("Dm7", "Cmaj7", "bebop", "|55,59,62,65||"));
+
+    //  Scales: named and chord-prompted, every direction, and both refusals.
+    good ("drillScaleAttempt/named", drillScaleAttempt ("Dorian", 2, "", "ascending",
+                                                        "modes", "62,64,65,67,69,71,72"));
+    good ("drillScaleAttempt/nothing played",
+          drillScaleAttempt ("Dorian", 2, "", "ascending", "modes", ""));
+    good ("drillScaleAttempt/diverged",
+          drillScaleAttempt ("Dorian", 2, "", "ascending", "modes", "62,64,65,68"));
+    good ("drillScaleAttempt/descending",
+          drillScaleAttempt ("Altered", 4, "", "descending", "melodicminor", "64,63,61"));
+    good ("drillScaleAttempt/up and down",
+          drillScaleAttempt ("Major Pentatonic", 0, "", "upanddown", "pentatonic",
+                             "60,62,64,67,69,72,69,67,64,62"));
+    good ("drillScaleAttempt/chord prompted",
+          drillScaleAttempt ("", 0, "Dm7", "ascending", "everything", "62,64"));
+    good ("drillScaleAttempt/sharp chord",
+          drillScaleAttempt ("", 0, "F#m7b5", "ascending", "everything", ""));
+    good ("drillScaleAttempt/unknown style widens",
+          drillScaleAttempt ("", 0, "Dm7", "ascending", "klezmer", "62"));
+    good ("drillScaleAttempt/unknown direction",
+          drillScaleAttempt ("Dorian", 2, "", "sideways", "modes", "62"));
+    good ("drillScaleAttempt/tonic out of range",
+          drillScaleAttempt ("Dorian", 26, "", "ascending", "modes", "62"));
+    good ("drillScaleAttempt/no scale", drillScaleAttempt ("Nonesuch", 0, "", "ascending", "", ""));
+    good ("drillScaleAttempt/neither prompt", drillScaleAttempt ("", 0, "", "ascending", "", ""));
+    good ("drillScaleAttempt/ragged csv",
+          drillScaleAttempt ("Dorian", 2, "", "ascending", "modes", ",,62,,64,"));
+}
+
+TEST ("the drill menu carries scale sets, and one call both marks and answers")
+{
+    using namespace jazz::api;
+
+    /*  The page feature-detects the whole feature on this key rather than on a
+        call's name, which is what `CLAUDE.md` asks of a change the boot check
+        cannot see - so the key being here is the feature being here.
+    */
+    const auto sets = drillSets (16);
+    CHECK (sets.find ("\"scaleSets\":[{") != std::string::npos);
+    CHECK (sets.find ("\"modes-of-major\"") != std::string::npos);
+
+    //  And a progression says how long it is, so a shell can say "2 of 3".
+    CHECK (sets.find ("\"progression\":3") != std::string::npos);
+
+    /*  **The same call answers both questions.** Handed nothing it names the
+        tonic to start on, which is what *show me one* reads; handed the whole
+        scale it marks it complete. One export, so the scale the app shows
+        cannot differ from the one it marks against.
+    */
+    const auto answer = drillScaleAttempt ("Dorian", 2, "", "ascending", "modes", "");
+    CHECK (answer.find ("\"expectedNames\":[\"D\"]") != std::string::npos);
+    CHECK (answer.find ("\"complete\":false") != std::string::npos);
+    CHECK (answer.find ("\"cycle\":[2,4,5,7,9,11,0]") != std::string::npos);
+
+    const auto marked = drillScaleAttempt ("Dorian", 2, "", "ascending", "modes",
+                                           "62,64,65,67,69,71,72");
+    CHECK (marked.find ("\"complete\":true") != std::string::npos);
+    CHECK (marked.find ("\"named\":true") != std::string::npos);
+
+    /*  C major's notes from C are not D Dorian, which is the whole design on
+        the wire: same seven pitch classes, different answer.
+    */
+    const auto wrongMode = drillScaleAttempt ("Dorian", 2, "", "ascending", "modes",
+                                              "60,62,64,65,67,69,71");
+    CHECK (wrongMode.find ("\"complete\":false") != std::string::npos);
+    CHECK (wrongMode.find ("\"couldBe\":[]") != std::string::npos);
+    CHECK (wrongMode.find ("\"divergedAt\":0") != std::string::npos);
+
+    //  A reading with nothing to report says nothing rather than nought.
+    CHECK (marked.find ("\"divergedAt\":null") != std::string::npos);
 }
 
 TEST ("a spotted substitution carries the other chord the notes spell")

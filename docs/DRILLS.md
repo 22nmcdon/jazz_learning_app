@@ -541,6 +541,161 @@ that helper, which changes what the band plays. `docs/HANDOFF.md` carries the
 measurement; this file carries the device's absence so nobody adds it back
 without reading that first.
 
+## The third question: a scale, and the order it is in
+
+A voicing is one attack and a transition is two or three. A scale is seven to
+fifteen **single** notes, which makes it the first thing this engine has had to
+read as a *sequence* — nothing here compared a played run of single notes
+against an expected one before `ScalePractice.h`. `recogniseTransition` matches
+an ordered run of *voicings*; `LineAnalyzer` is purely descriptive and holds no
+expected note at all; `readLinePlacement` reads a line against a style rather
+than against a target. The only ordered note-by-note comparison in the
+repository was the writer/reader round trip in `LineWriterTests.cpp`.
+
+### A set of notes cannot mark a scale, and `modesOf` is the proof
+
+The obvious reading is the wrong one. Ask whether the player touched the seven
+pitch classes of D Dorian and nothing else, and **C Ionian passes**, and so does
+A Aeolian, and so do the other four modes of C major: they are the same seven
+pitch classes. The mode drill is the headline set, so the obvious reading fails
+exactly where the feature is pointed.
+
+The engine does not merely imply this, it is built on it. **`modesOf` is
+implemented by mask equality** — finding a scale's modes *is* finding the other
+definitions and tonics that share its mask. The operation that would have been
+the way to mark a scale is the operation used to find the scales a mark has to
+tell apart. `ScalePracticeTests` asserts both halves of that on D Dorian against
+C Ionian, equal masks and different cycles, so the rejected design is recorded
+where somebody would otherwise reintroduce it.
+
+### Ordered, tonic-anchored, octave-blind
+
+> The played pitch classes must follow the scale's own cycle **from its tonic**,
+> and the attempt passes once every degree has been played.
+
+Each of the three was chosen and each is load-bearing:
+
+- **Ordered**, because the set cannot separate the modes.
+- **Tonic-anchored**, which is that reason one step further: the modes share a
+  *cycle* too, as rotations of it, so only where you started separates D Dorian
+  from C Ionian.
+- **Octave-blind**, because no fingering or register was ever asked for, and the
+  rule is that a number needs a standard the player chose. The task names a
+  scale; it does not name an octave. The same scale is the same scale wherever
+  the hand is, and a drill that marked the register would be marking something
+  nobody set.
+
+**Measured, 348 distinct cycles from 29 definitions across 12 tonics, with no
+collisions at all** — so a complete run always names exactly one scale. That is
+the `diminishedRelationTo` precedent: a claim of the form *"always
+distinguishable"* is only worth holding if it was checked exhaustively, and the
+test is written to record the answer rather than to assert a wish. If a shape
+is ever added that shares another's interval set, it will collide at every
+tonic, the test will name both, and the reading already returns a list — so what
+would change is the copy on the page, not the design.
+
+One consequence is worth stating rather than discovering: **direction comes from
+the cycle walk, not from pitch.** A player who plays D and then the E *below* it
+is still ascending as far as this reading is concerned. That is the price of
+octave-blindness and it is the right price.
+
+### What is lenient, and the one thing that is not
+
+An **immediate** repeated note is tolerated: `D D E E F` is a stutter rather
+than a wrong note. A note that repeats later in the run is a divergence, not a
+repeat — the leniency is immediate and deliberately nothing more.
+
+Nothing else bends. A wrong note ends the run, and the reading says **where** it
+left the cycle and **what was wanted there**, which is the strict reading's
+actual advantage over a tolerant one. Clearing is how a player starts again, and
+the page's own *Clear* does it — the run is what there is to clear in this
+frame, because nothing is held.
+
+### Two prompts, one type
+
+`ScaleTask` holds a scale **or** a chord, exactly one, and a test pins that: a
+task with neither has no answer and a task with both has two. The two are
+different skills. Naming the scale asks whether you know the shape; giving a
+chord asks whether you can *find* it, and there **any** scale `ScaleSuggester`
+offers passes, with the reading naming the one that came out. That is
+`TransitionReading::couldBe`'s philosophy one domain over: several scales
+genuinely fit a Dm7, and picking one for the player would be marking them
+against a preference nobody stated.
+
+Non-rooted pentatonics are off for a drill (`ScaleSuggester::with (false, n)`),
+which is the one place this differs from the bar dialog reading the same chord.
+"D minor pentatonic over Cmaj7" is a colour choice rather than the scale the
+chord is asking for, and a drill that accepts fifteen answers teaches nothing.
+
+### A separate type, for the reason `TransitionSet` gives
+
+Of `DrillTask`'s five fields, a scale task would leave **four** dead: `shape`,
+`anchorNote`, `reachSemitones` and `allowExtraExtensions` all describe a
+simultaneity. `tasksWithin` would filter scales by a hand span that means
+nothing for one note at a time, so the engine applies no reach to these sets and
+reports no `outOfReach` for them — and the page hides *Your hands* and the
+looseness setting, because a control that does nothing is worse than one that is
+missing.
+
+### One call, which is both the mark and the answer
+
+`drillScaleAttempt` handed an **empty run** comes back with every acceptable
+scale and `expectedNext` set to their tonics, which is exactly what *Show me
+one* needs. So there is one export rather than two, and the scale the app shows
+cannot drift from the one it marks against — the property `meets` has for
+voicings, arrived at by having one endpoint rather than by keeping two in step.
+`expectedCycle` is public for the same reason: the keys are lit in the order the
+reading marks.
+
+### The buffer, and why the page needed a new one
+
+A scale is **struck**, not held, so it cannot be read from anything the page
+already kept. Both candidates were checked and neither works:
+
+- **`state.heldNotes` is sorted on every note**, which destroys the one thing
+  this reading needs.
+- **`midi.chord` is reset the moment everything is released**, so a non-legato
+  scale on a MIDI keyboard never accumulates past one note — while the on-screen
+  keys latch and would accumulate the lot. The two inputs would have behaved
+  differently, which is the one thing the one-input-interface rule forbids.
+
+So `drill.run` holds the notes in strike order, fed by `drillNotePlayed` — the
+third sibling of `soloNotePlayed` and `compNotePlayed`, which exist for exactly
+this reason.
+
+### A bug this uncovered: the frame lost its notes to the clock
+
+Routing the run turned up something already broken. `applyFrame` leaves In time
+and the mode **exactly as the player set them** — a frame is somewhere you go and
+come back from — but both input handlers tested `transport.inTime` and
+`state.mode` *before* they tested the frame. With In time armed, every note
+struck in the drill frame went to the comping evaluator and **the drill saw
+nothing at all**; in solo mode it went to the line reader. A drill has no clock
+and no band, so it cannot be the comp's note however the transport is set. The
+frame is now asked first in both handlers, and the smoke test arms In time on
+purpose, because the bug is invisible otherwise.
+
+## Progressions: a field, not a type
+
+`rootless-ii-v-i` was always a progression and nothing in the data said so, so a
+shell could only offer "5 of 12" — which says nothing about the thing being
+practised. `DrillSet::progressionLength` says how many consecutive tasks are one
+progression, and the page names the progression's chords beside the one being
+asked for.
+
+**A field rather than a type, because the question has not changed.** It is
+still *play this chord as this shape*, one chord at a time, marked exactly as
+before. Where the question genuinely differs the type differs, and `ScaleTask`
+in the same change is the evidence that the rule is still being kept.
+
+**`tasksWithin` had to be taught about it, and the failure was silent.** It
+dropped tasks one at a time, so one chord of a ii-V-I out of reach left a
+two-chord progression behind and shifted every group after it: the page would
+label the wrong chord and nothing would look broken. A progression is now kept
+whole or dropped whole — a player who cannot reach the V cannot practise the
+ii-V-I, and saying so is the honest answer. A test asserts the grouping divides
+evenly at every reach a hand might have.
+
 ## Four calls, and what each refuses
 
 `DrillApi.cpp` is the wire's fifth domain file. All three calls are stateless —

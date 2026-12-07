@@ -160,6 +160,11 @@ namespace
             return api::drillTransitionAttempt (text (0).c_str(), text (1).c_str(),
                                                 text (2).c_str(), text (3).c_str());
 
+        if (name == "jazzDrillScaleAttempt")
+            return api::drillScaleAttempt (text (0).c_str(), number (1), text (2).c_str(),
+                                           text (3).c_str(), text (4).c_str(),
+                                           text (5).c_str());
+
         if (name == "jazzDrillHints")
             return api::drillHints (text (0).c_str(), text (1).c_str(), text (2).c_str(),
                                     number (3), number (4), number (5), number (6));

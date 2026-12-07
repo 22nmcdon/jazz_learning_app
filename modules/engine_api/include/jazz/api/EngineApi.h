@@ -532,4 +532,41 @@ std::string drillTransitions (const char* fromSymbol, const char* toSymbol, cons
 std::string drillTransitionAttempt (const char* fromSymbol, const char* toSymbol,
                                     const char* styleKey, const char* playedSequence);
 
+/** What a run of single notes read as, against the scale a drill asked for -
+    as JSON. **Both the mark and the answer.**
+
+    @param scaleName  a `scaleCatalogue()` definition name ("Dorian"), with
+                 @p tonic as its pitch class. Empty to ask about @p chordSymbol
+                 instead; **exactly one of the two**, which is `ScaleTask`'s own
+                 rule, and neither is defaulted - "play a scale" with nothing
+                 said about which has no answer.
+    @param chordSymbol  a chord to find a scale for. Every scale the suggester
+                 offers it passes, and the reading names the one that was
+                 played.
+    @param directionKey  "ascending", "descending" or "upanddown". The direction
+                 is part of what was asked, so a task that asked for ascending
+                 does not quietly accept a descending run.
+    @param playedMidiCsv  every note struck since the attempt began, **in strike
+                 order**, as `"62,64,65,67"`. Order is the whole point: D Dorian
+                 and C Ionian are the same seven pitch classes, so a reading
+                 that compared sets could not tell one mode from another.
+                 Octaves are read and discarded - the same scale is the same
+                 scale wherever the hand is.
+
+    Handed an empty run it answers with every acceptable scale and
+    `expectedNext` set to their tonics, which is what *show me one* needs. One
+    call rather than two, so the scale the app shows you cannot differ from the
+    one it marks you against.
+
+    `couldBe` is a **list and may hold several**: until a run has gone far enough
+    more than one scale still follows it, and on a chord-prompted task several
+    fit for good. **There is no score**, for the reason
+    `drillTransitionAttempt` gives - an accept is honest because the task named
+    the scale, and nothing here states anything measurable about how it was
+    played.
+*/
+std::string drillScaleAttempt (const char* scaleName, int tonic, const char* chordSymbol,
+                               const char* directionKey, const char* styleKey,
+                               const char* playedMidiCsv);
+
 } // namespace jazz::api

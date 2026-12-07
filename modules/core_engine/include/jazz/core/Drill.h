@@ -236,6 +236,27 @@ struct DrillSet
     std::string name;     ///< "Rootless minor 11ths"
     std::string summary;  ///< one line, for the menu
     std::vector<DrillTask> tasks;
+
+    /** How many consecutive tasks make one progression; 1 for unrelated chords.
+
+        **A field rather than a type, because the question has not changed.** A
+        progression drill still asks *play this chord as this shape*, one chord
+        at a time, marked exactly as before - what is new is only that three of
+        these tasks are one ii-V-I, which nothing in the data said before and
+        which is why a shell could not show you where you were in it. Where the
+        question genuinely differs the type differs, and `ScaleTask` is this
+        file's evidence that the rule is still being kept.
+
+        `tasksWithin` reads it, and had to be taught to: dropping one chord of a
+        ii-V-I out of reach leaves a two-chord progression and misaligns every
+        group after it, which renders without complaining.
+    */
+    int progressionLength { 1 };
+
+    /** The grouping as a count a shell can trust: at least 1, and never more
+        than there are tasks. The catalogue is written by hand, so this is the
+        one place a typo in it is absorbed rather than propagated. */
+    int progressionSize() const;
 };
 
 /** Every drill set there is, in the order a menu would show them. */

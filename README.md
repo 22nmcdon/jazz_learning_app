@@ -29,7 +29,7 @@ all — see *Platform Notes* in [`CLAUDE.md`](CLAUDE.md).
 | `web` | **The user interface.** One page, served on the web and hosted by the app, plus the WebAssembly build, the offline worker and the smoke test that drives the built page. | engine API (as JSON) |
 | `app` | Platform shell: a webview showing `web/`, plus MIDI devices, the audio device and its electric piano, and file reading. | engine API, JUCE |
 | `assets` | What both shells need as files: the band's recorded instruments, and pdf.js. The app compiles these into its binary; `web/build.sh` copies them next to the page. | nothing |
-| `tests` | Engine unit tests (715), no JUCE, no third-party framework. | core engine, engine API |
+| `tests` | Engine unit tests (726), no JUCE, no third-party framework. | core engine, engine API |
 
 The core engine links no JUCE at all — that boundary is what keeps a future AUv3/VST3
 target possible without a rewrite, and the build enforces it (see below).
@@ -1284,6 +1284,42 @@ step; the way back out of the four through a ♯iv°; a 2-5 into the target with
 its dominant coloured ♭9♭13; and one dominant played twice, suspended and then
 altered. Four of the five only appear where the bass actually moves the right
 distance, so you are not offered a walk-up that would walk nowhere.
+
+### And a scale, in order, from the right note
+
+The same frame asks a third question: **play D Dorian, ascending**. Pick *The modes*
+under *Drills* and it puts one up; play it at the keyboard and it names it back.
+*Melodic minor's modes* is where Lydian Dominant and Altered come from, and
+*Pentatonics and the blues scale* asks for those up **and** down.
+
+**The order matters, and so does the note you start on.** D Dorian and C Ionian are
+the same seven notes — every mode of one major scale is — so an app that only checked
+*which* notes you played could not tell a mode drill from a different mode drill at
+all. Play C major's notes starting on C against a D Dorian task and it says so: *Not
+this one: D comes next, after 0 notes.* It tells you where you left the scale and
+what was wanted there.
+
+**The octave does not matter.** Play it high, low, or across two octaves — it is the
+same scale, and nothing asked you for a register. A stutter does not count against
+you either: `D D E E F` is a repeated note, not a wrong one. Anything else ends the
+run, and *Clear* starts it again.
+
+*Find the scale* asks the other way round: a chord goes up, and you play **a** scale
+that fits it. Several do — twelve fit a `Dm7` — so it narrows as you go (*2 notes in,
+and still 5 scales it could be*), names what is still standing, and then names the one
+you actually played. It will not pick a favourite for you.
+
+*Show me one* lights the whole scale on the keys and plays it in order, and on a
+chord it walks through the scales that fit, one press at a time.
+
+### A progression, and where you are in it
+
+*Rootless ii-V-I* was always four keys of three chords, and now it says so: the stand
+reads **Play Dm7 as a rootless left-hand voicing. In Dm7 G7 Cmaj7.** and the counter
+reads *1 of 4, chord 1 of 3* rather than *1 of 12*. *I-vi-ii-V turnaround*, *Minor
+ii-V-i* and *The backdoor cadence* are there on the same terms. If a chord in one of
+them needs a bigger hand than you have told the app about, the whole progression goes
+rather than leaving two thirds of a ii-V-I behind.
 
 The reasoning, the four wrong versions of the rule and what killed each are in
 [`docs/DRILLS.md`](docs/DRILLS.md); the research behind the transitions, including
