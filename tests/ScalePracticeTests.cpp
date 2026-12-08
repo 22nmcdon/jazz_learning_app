@@ -93,17 +93,61 @@ TEST ("scale practice: the modes of one parent share a mask and not a cycle")
     CHECK (dDorian.pitchClasses() != cIonian.pitchClasses());
     CHECK (dDorian.pitchClasses() != aAeolian.pitchClasses());
 
-    //  And therefore the reading separates them, which is the point of all of
-    //  the above: C major's notes played from C do not pass a D Dorian task.
+    /*  And therefore the reading separates them, which is the point of all of
+        the above - but **it is the accept that separates them, not a dead
+        run.** Since a wrong note no longer stops a run, the wrong mode is told
+        apart by `played()` and the slip count rather than by `couldBe`
+        emptying, and the numbers are sharper for it: C major's notes read
+        against a C Ionian task advance every step, and against a D Dorian task
+        they advance once and slip six times.
+
+        This is also the pair that would have forced a special case. Forgive a
+        wrong note *and* pass the run, and `fromC` against D Dorian completes -
+        the opening C excused, the other six in order - so C major would pass as
+        D Dorian. Withholding the accept is what makes the first note an
+        ordinary position instead of a guarded one.
+    */
     const auto fromD = ascendingRun (dDorian, 50, 7);
 
-    CHECK (readOne (dDorian, fromD).complete);
-    CHECK (readOne (cIonian, fromD).couldBe.empty());
+    CHECK (readOne (dDorian, fromD).played());
+
+    /*  One degree and six slips: the cycle holds at C, which the player never
+        plays, so every note after the first is a note it did not want. **That
+        cascade is what makes this diagnosis good**, and it is why the reading
+        must not become an alignment - measured, edit distance calls this one
+        edit and "the end of C Ionian reached", because omitting the leading C
+        lets the other six line up. See `readScaleAttempt`.
+    */
+    const auto wrongMode = readOne (cIonian, fromD);
+    CHECK (! wrongMode.played());
+    CHECK (! wrongMode.clean());
+    CHECK (! wrongMode.complete);
+    CHECK_EQ (wrongMode.degreesPlayed, 1);
+    CHECK_EQ (wrongMode.slips.size(), static_cast<std::size_t> (6));
 
     const auto fromC = ascendingRun (cIonian, 48, 7);
 
-    CHECK (readOne (cIonian, fromC).complete);
-    CHECK (readOne (dDorian, fromC).couldBe.empty());
+    CHECK (readOne (cIonian, fromC).played());
+
+    //  Six of seven and one slip: the C belongs to D Dorian, but last.
+    const auto fromTheWrongNote = readOne (dDorian, fromC);
+    CHECK (! fromTheWrongNote.played());
+    CHECK_EQ (fromTheWrongNote.degreesPlayed, 6);
+    CHECK_EQ (fromTheWrongNote.slips.size(), static_cast<std::size_t> (1));
+    CHECK_EQ (fromTheWrongNote.slips.front().at, 0);
+    CHECK (fromTheWrongNote.slips.front().inTheScale);
+
+    /*  And finishing it does not rescue it. Reaching the end of the shape is
+        worth telling a player, which is why `complete` says so - but it is not
+        a performance of D Dorian, and `played()` is what a tick reads.
+    */
+    auto finished = fromC;
+    finished.push_back (60);   // the closing C, so every degree is reached
+
+    const auto reachedTheEnd = readOne (dDorian, finished);
+    CHECK (reachedTheEnd.complete);
+    CHECK (! reachedTheEnd.played());
+    CHECK_EQ (reachedTheEnd.slips.size(), static_cast<std::size_t> (1));
 }
 
 /*  **A claim of the form "always distinguishable" is only worth holding if it
@@ -161,37 +205,70 @@ TEST ("scale practice: the octave a scale is played in does not matter")
     CHECK_EQ (reading.couldBe.size(), static_cast<std::size_t> (1));
 }
 
-/*  What divergence says, and the one leniency. A stutter is not a wrong note,
-    and a note that repeats later in the run is not a stutter.
+/*  **The two leniencies, which are different on purpose.** An immediate repeat
+    costs nothing at all; any other wrong note is a slip, which costs the accept
+    and not the run. The run carrying on is the whole affordance: a fourteen-note
+    pentatonic should not have to be restarted over one fumbled finger.
 */
-TEST ("scale practice: a wrong note says where and what was expected, a repeat does not")
+TEST ("scale practice: a wrong note is a slip, the run carries on, and a repeat is free")
 {
     const auto gMixolydian = scaleOf ("Mixolydian", 7);
     auto run = ascendingRun (gMixolydian, 55, 7);  // G A B C D E F
 
-    //  A repeated note is a stutter: it neither diverges the run nor counts.
+    //  A repeated note is a stutter: it costs neither a slip nor a position.
     std::vector<int> stuttered { run[0], run[0], run[1], run[1], run[2] };
     const auto stutter = readOne (gMixolydian, stuttered);
 
-    CHECK (! stutter.divergedAt.has_value());
+    CHECK (stutter.clean());
     CHECK_EQ (stutter.degreesPlayed, 3);
     CHECK_EQ (stutter.couldBe.size(), static_cast<std::size_t> (1));
 
-    //  A wrong note at the fourth degree: C is expected, C# is played.
+    /*  A wrong note at the fourth degree: C is wanted, C# is played. The cycle
+        **holds at C** rather than moving on, which is what lets the next right
+        note carry on from there.
+    */
     std::vector<int> wrong { run[0], run[1], run[2], run[3] + 1 };
-    const auto diverged = readOne (gMixolydian, wrong);
+    const auto slipped = readOne (gMixolydian, wrong);
 
-    CHECK (diverged.couldBe.empty());
-    CHECK (diverged.divergedAt.has_value());
-    CHECK_EQ (*diverged.divergedAt, 3);
-    CHECK_EQ (diverged.degreesPlayed, 3);
-    CHECK_EQ (diverged.expectedNext.size(), static_cast<std::size_t> (1));
-    CHECK_EQ (diverged.expectedNext.front(), toPitchClass (run[3]));
+    CHECK (slipped.following());
+    CHECK (! slipped.clean());
+    CHECK (! slipped.played());
+    CHECK_EQ (slipped.degreesPlayed, 3);
+    CHECK_EQ (slipped.slips.size(), static_cast<std::size_t> (1));
+    CHECK_EQ (slipped.slips.front().at, 3);
+    CHECK_EQ (slipped.slips.front().played, toPitchClass (run[3] + 1));
+    CHECK_EQ (slipped.slips.front().expected, toPitchClass (run[3]));
 
-    //  The same note again later in the run is a divergence, not a repeat: the
-    //  leniency is immediate and deliberately nothing more.
+    //  C# is not in G Mixolydian, which is a different sentence from the right
+    //  notes in the wrong order - and `Scale::contains` is what says so.
+    CHECK (! slipped.slips.front().inTheScale);
+
+    //  `expectedNext` still wants what it wanted, because nothing advanced.
+    CHECK_EQ (slipped.expectedNext.size(), static_cast<std::size_t> (1));
+    CHECK_EQ (slipped.expectedNext.front(), toPitchClass (run[3]));
+
+    /*  And the run carries on: the rest of the scale, played correctly after
+        the slip, reaches the end. One slip, every degree, and still not a pass.
+    */
+    std::vector<int> recovered { run[0], run[1], run[2], run[3] + 1,
+                                 run[3], run[4], run[5], run[6] };
+    const auto carriedOn = readOne (gMixolydian, recovered);
+
+    CHECK (carriedOn.complete);
+    CHECK (! carriedOn.played());
+    CHECK_EQ (carriedOn.degreesPlayed, 7);
+    CHECK_EQ (carriedOn.slips.size(), static_cast<std::size_t> (1));
+
+    /*  The same note again later in the run is a slip, not a repeat: the
+        leniency is immediate and deliberately nothing more. It is in the scale,
+        so it is the right notes out of order rather than a wrong note.
+    */
     std::vector<int> cameBack { run[0], run[1], run[2], run[0] };
-    CHECK (readOne (gMixolydian, cameBack).couldBe.empty());
+    const auto outOfOrder = readOne (gMixolydian, cameBack);
+
+    CHECK_EQ (outOfOrder.slips.size(), static_cast<std::size_t> (1));
+    CHECK (outOfOrder.slips.front().inTheScale);
+    CHECK (! outOfOrder.played());
 }
 
 /*  The direction is part of what was asked, so a task that asked for ascending
@@ -204,8 +281,12 @@ TEST ("scale practice: direction is asked for, and descending starts on the toni
     const auto dDorian = scaleOf ("Dorian", 2);
     const auto up = ascendingRun (dDorian, 50, 7);
 
-    CHECK (readOne (dDorian, up, ScaleDirection::ascending).complete);
-    CHECK (readOne (dDorian, up, ScaleDirection::descending).couldBe.empty());
+    CHECK (readOne (dDorian, up, ScaleDirection::ascending).played());
+
+    //  Read the other way it is slips rather than a dead run, and still no pass.
+    const auto wrongWay = readOne (dDorian, up, ScaleDirection::descending);
+    CHECK (! wrongWay.played());
+    CHECK (! wrongWay.clean());
 
     //  D C B A G F E: the tonic, then the collection backwards.
     std::vector<int> down { 62, 60, 59, 57, 55, 53, 52 };
@@ -238,7 +319,8 @@ TEST ("scale practice: an empty run answers with the candidates and where to sta
     const auto reading = readOne (eAltered, {});
 
     CHECK (! reading.complete);
-    CHECK (! reading.divergedAt.has_value());
+    CHECK (! reading.played());
+    CHECK (reading.clean());      // nothing played is nothing wrong
     CHECK_EQ (reading.degreesPlayed, 0);
     CHECK (reading.named());
     CHECK_EQ (reading.expectedNext.size(), static_cast<std::size_t> (1));
@@ -318,10 +400,139 @@ TEST ("scale practice: every task in every set has a prompt and an answer")
                 const auto notes = runFollowing (answer, task.direction,
                                                  notesInOnePass (answer, task.direction));
                 const auto reading = readScaleAttempt (answers, notes, task.direction);
-                CHECK (reading.complete);
+                CHECK (reading.played());
             }
         }
     }
+}
+
+/*  **The invariant the whole affordance rests on: a run with a wrong note in it
+    is never a pass of the scale it was a run of.** The run carrying on is a
+    convenience for the player, so the thing most likely to go wrong is that it
+    quietly becomes a pass - and `played()` is the only thing standing between a
+    forgiving reader and a drill that can be brute-forced. Swept over every task
+    in every set rather than spot-checked, because one scale behaving is not the
+    claim.
+
+    Each correct run is corrupted **at every position in turn**, which is what
+    catches the first note being special: it is not, and nothing here treats it
+    as such.
+
+    **Asserted per scale and not per task**, which is a distinction the first
+    version of this test got wrong and the sweep caught. On a chord-prompted
+    task *any* scale that fits counts, so corrupting a run can land on a
+    different valid answer rather than on nothing - the test below this one is
+    the case that found it. The honest claim is about the scale, so that is what
+    this asks.
+*/
+TEST ("scale practice: one wrong note anywhere in a run is never a pass of that scale")
+{
+    for (const auto& set : scaleSets())
+    {
+        const auto* style = findScaleStyle (set.styleKey);
+
+        for (const auto& task : set.scales)
+        {
+            const auto answers = acceptableScalesFor (task, style);
+            CHECK (! answers.empty());
+
+            for (const auto& scale : answers)
+            {
+                const auto cycle = expectedCycle (scale, task.direction);
+                const auto clean = runFollowing (scale, task.direction,
+                                                 notesInOnePass (scale, task.direction));
+
+                //  The clean run is the control: without it a broken reading
+                //  that passed nothing would satisfy everything below.
+                CHECK (readScaleAttempt ({ scale }, clean, task.direction).played());
+
+                for (std::size_t at = 0; at < clean.size(); ++at)
+                {
+                    const auto wanted = cycle[at % cycle.size()];
+
+                    /*  A note that is neither what was wanted nor a repeat of
+                        the note before it - a repeat is free, deliberately, so
+                        using one here would test the wrong leniency.
+                    */
+                    auto wrong = -1;
+
+                    for (PitchClass candidate = 0; candidate < semitonesPerOctave; ++candidate)
+                    {
+                        if (candidate == wanted)
+                            continue;
+
+                        if (at > 0 && candidate == toPitchClass (clean[at - 1]))
+                            continue;
+
+                        wrong = candidate;
+                        break;
+                    }
+
+                    CHECK (wrong >= 0);
+
+                    auto corrupted = clean;
+                    corrupted[at] = middleC + wrong;
+
+                    const auto reading = readScaleAttempt ({ scale }, corrupted,
+                                                           task.direction);
+
+                    CHECK (! reading.played());
+                    CHECK (! reading.clean());
+                }
+            }
+        }
+    }
+}
+
+/*  **The case that corrected the sweep above, kept because it is the design
+    rather than an exception to it.** A chord-prompted task accepts any scale
+    that fits, so a note that is wrong for one answer can be right for another:
+    G Mixolydian with a raised 4th is G Lydian Dominant, and both fit a G7.
+
+    So "a wrong note never passes" is a claim about a scale and not about a
+    task, and on a chord task the reading's job is to *name what was played*
+    rather than to mark it against whichever answer came first. Found by the
+    sweep failing, which is the only reason it is written down.
+*/
+TEST ("scale practice: a note wrong for one answer can be right for another")
+{
+    ScaleTask task;
+    task.chord = ChordSymbol::parse ("G7");
+
+    const auto answers = acceptableScalesFor (task, findScaleStyle ("everything"));
+    CHECK (answers.size() > 1);
+
+    const auto mixolydian = scaleOf ("Mixolydian", 7);
+    const auto lydianDominant = scaleOf ("Lydian Dominant", 7);
+
+    //  G A B C D E F, and the same with a C# - one note apart.
+    auto run = runFollowing (mixolydian, ScaleDirection::ascending, 7);
+    CHECK (readScaleAttempt (answers, run, ScaleDirection::ascending).played());
+
+    run[3] += 1;
+
+    /*  Against G Mixolydian alone it is a slip and no pass. **The count is
+        four, not one**, and that is the model rather than a bug: the cycle holds
+        at C and the player never plays one, so every note after the C# is also
+        a note the cycle did not want. The first slip is the useful fact, which
+        is why a shell leads with that and not the count - see
+        `readScaleAttempt`.
+    */
+    const auto againstOne = readScaleAttempt ({ mixolydian }, run,
+                                              ScaleDirection::ascending);
+    CHECK (! againstOne.played());
+    CHECK (! againstOne.slips.empty());
+    CHECK_EQ (againstOne.slips.front().at, 3);
+    CHECK_EQ (againstOne.slips.front().expected, 0);        // C
+    CHECK_EQ (againstOne.slips.front().played, 1);          // C#
+    CHECK (! againstOne.slips.front().inTheScale);
+
+    //  Against everything the chord accepts it is a clean G Lydian Dominant,
+    //  and the reading names that rather than failing the player.
+    const auto againstAll = readScaleAttempt (answers, run, ScaleDirection::ascending);
+    CHECK (againstAll.played());
+    CHECK (againstAll.named());
+    CHECK (againstAll.couldBe.front().pitchClasses() == lydianDominant.pitchClasses());
 }
 
 /*  The mode sets are the reason the reading is ordered, so they are also where

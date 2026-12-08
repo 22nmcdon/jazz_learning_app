@@ -1631,19 +1631,41 @@ TEST ("the drill menu carries scale sets, and one call both marks and answers")
     const auto marked = drillScaleAttempt ("Dorian", 2, "", "ascending", "modes",
                                            "62,64,65,67,69,71,72");
     CHECK (marked.find ("\"complete\":true") != std::string::npos);
+    CHECK (marked.find ("\"played\":true") != std::string::npos);
+    CHECK (marked.find ("\"clean\":true") != std::string::npos);
     CHECK (marked.find ("\"named\":true") != std::string::npos);
+    CHECK (marked.find ("\"slips\":[]") != std::string::npos);
 
     /*  C major's notes from C are not D Dorian, which is the whole design on
-        the wire: same seven pitch classes, different answer.
+        the wire: same seven pitch classes, different answer. Six of seven and
+        one slip rather than a dead run, since a wrong note no longer stops one -
+        and **`played` is false**, which is the key a tick reads.
     */
     const auto wrongMode = drillScaleAttempt ("Dorian", 2, "", "ascending", "modes",
                                               "60,62,64,65,67,69,71");
     CHECK (wrongMode.find ("\"complete\":false") != std::string::npos);
-    CHECK (wrongMode.find ("\"couldBe\":[]") != std::string::npos);
-    CHECK (wrongMode.find ("\"divergedAt\":0") != std::string::npos);
+    CHECK (wrongMode.find ("\"played\":false") != std::string::npos);
+    CHECK (wrongMode.find ("\"clean\":false") != std::string::npos);
+    CHECK (wrongMode.find ("\"degreesPlayed\":6") != std::string::npos);
+    CHECK (wrongMode.find ("\"at\":0") != std::string::npos);
 
-    //  A reading with nothing to report says nothing rather than nought.
-    CHECK (marked.find ("\"divergedAt\":null") != std::string::npos);
+    //  The C is in D Dorian, just not first - a different sentence from a note
+    //  the scale does not contain, and the wire carries which it was.
+    CHECK (wrongMode.find ("\"inTheScale\":true") != std::string::npos);
+
+    /*  Finishing a slipped run reaches the end and still does not pass, which
+        is the pair of keys that lets a shell say so without implying a tick.
+    */
+    const auto finished = drillScaleAttempt ("Dorian", 2, "", "ascending", "modes",
+                                             "60,62,64,65,67,69,71,72");
+    CHECK (finished.find ("\"complete\":true") != std::string::npos);
+    CHECK (finished.find ("\"played\":false") != std::string::npos);
+
+    //  And a note outside the scale says so.
+    const auto outside = drillScaleAttempt ("Dorian", 2, "", "ascending", "modes",
+                                            "62,64,65,68");
+    CHECK (outside.find ("\"inTheScale\":false") != std::string::npos);
+    CHECK (outside.find ("\"expectedName\":\"G\"") != std::string::npos);
 }
 
 TEST ("a spotted substitution carries the other chord the notes spell")

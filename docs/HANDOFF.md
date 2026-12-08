@@ -258,6 +258,23 @@ reader of a scale sees, which wants its own look rather than riding along with a
 drill. The arithmetic is right either way; only the spelling is inconsistent,
 and only on the scales that have no seven-letter spelling.
 
+**A slipped note has the same shape of problem**, and it arrived later: a player
+who raises the 4th of C Ionian is told *"Gb is not in C Ionian"*, because the
+accidental comes from the task's own symbol and "C Ionian" carries no sharp. The
+message is true and the spelling is not what a musician would write — the raised
+4th of C is F♯. Doing better needs the *degree* being altered, not just the pitch
+class, which is real theory rather than a lookup, so it belongs with whatever
+fixes `noteNames()`.
+
+### Answered: whether a run should be able to carry on past a wrong note
+
+~~Left open when the scale drills shipped.~~ **Answered, and built.** A wrong
+note is a **slip**: recorded, the cycle holds where it was, and the run carries
+on so the shape can be finished. It never passes — `played()` is the accept and
+`complete` is not. See `docs/DRILLS.md`; the one thing worth not re-litigating is
+that **aligning the run would be the wrong fix** for the cascading slip count,
+because it lets the tonic anchor slide, and that is measured rather than feared.
+
 
 
 Small, verified, and none of them urgent.

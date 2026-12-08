@@ -1258,6 +1258,12 @@ body, .sheet, .dock, .top-bar, .menu-panel, .colophon {
    is the same sentence. */
 .drill-verdict.met { color: var(--sage); }
 .drill-played { font-family: var(--sans); font-size: 12px; color: var(--text-soft); }
+/*  A note the scale did not want, in the same rust every other wrong note on
+    this page is drawn in - `.solo-note[data-colour="outside"]` and a sounded key.
+    One mark for any slip: whether it was *outside the scale* or *the right note
+    out of order* is said in the sentence, which reads better than a second
+    colour nobody has a key for. */
+.drill-played .slip { color: var(--rust); }
 .drill-said {
   list-style: none;
   margin: 6px 0 0;
@@ -2511,7 +2517,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
           <div class="menu-group">
             <span class="menu-title">About</span>
             <div class="colophon">
-              <span>Engine: <code>modules/core_engine</code> - 726 unit tests, no JUCE.</span>
+              <span>Engine: <code>modules/core_engine</code> - 728 unit tests, no JUCE.</span>
               <span id="colophonEngine"></span>
               <span id="colophonFraming"></span>
               <span id="colophonBuild"></span>
@@ -12954,45 +12960,122 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     el.drillSaid.textContent = "";
 
     var named = answer.couldBe.length === 1 ? answer.couldBe[0].name : "";
+    var leading = answer.couldBe.length ? answer.couldBe[0] : null;
+
+    /*  Feature-detected on the data rather than on a call's name, because this
+        gained no new export: an engine that does not know about slips sends no
+        key and everything below reads as a clean run, which is what it used to
+        mean. `CLAUDE.md` asks exactly this of a change the boot check cannot
+        see. */
+    var slips = answer.slips || [];
+    var slip = slips.length ? slips[0] : null;
+
+    //  "3 of 7", when there is a single scale to count against.
+    var sofar = named && leading
+                  ? " " + answer.degreesPlayed + " of " + leading.pass + "."
+                  : "";
+
     var verdict;
 
-    if (answer.complete) {
+    if (answer.played) {
       /*  The scale you played, named - which on a chord-prompted task is the
           whole answer: several scales fit a Dm7 and the app says which one
           came out, rather than marking you against the one it would have
           picked. */
-      verdict = "That is " + (named || answer.couldBe[0].name) + ".";
+      verdict = "That is " + (named || leading.name) + ".";
     } else if (!answer.following) {
-      /*  Where it left the scale and what was wanted there. A count of
-          positions, not a score - there is no number here that says how well
-          anything was played. */
-      verdict = "Not this one: " + answer.expectedNames.join(" or ")
-              + " comes next, after " + answer.degreesPlayed
-              + (answer.degreesPlayed === 1 ? " note." : " notes.");
-    } else if (named) {
-      verdict = named + " so far - " + answer.degreesPlayed + " of "
-              + answer.couldBe[0].pass + ".";
+      //  No acceptable scale at all, which is a set's problem rather than a run's.
+      verdict = "Nothing here fits that.";
+    } else if (!slip) {
+      verdict = named
+                  ? named + " so far - " + answer.degreesPlayed + " of " + leading.pass + "."
+                  : answer.degreesPlayed
+                    + (answer.degreesPlayed === 1 ? " note in" : " notes in")
+                    + ", and still " + answer.couldBe.length + " scales it could be.";
+    } else if (answer.complete) {
+      /*  Reached the end with a wrong note in it. **Never "that is D Dorian"**:
+          the shape was got through, which is worth saying, but the right notes
+          and one other is a different thing from the scale. `played` is what
+          the tick reads and it is false here.
+
+          Three sentences rather than one, because the first draft said "D is
+          not C Ionian" about a D played first - and D *is* in C Ionian. A note
+          in the scale and a note outside it are different mistakes, and
+          `inTheScale` is the engine telling the page which. */
+      verdict = slip.at === 0 && slip.inTheScale
+                  ? "All of it, but " + (named ? named + " starts on " : "it starts on ")
+                    + slip.expectedName + ", not " + slip.playedName + ". Again?"
+                  : !slip.inTheScale
+                      ? "All of it, but " + slip.playedName + " is not in "
+                        + (named ? named : "it") + ". Only the right notes - again?"
+                      : "All of it, but out of order - " + slip.expectedName
+                        + " comes before " + slip.playedName + ". Again?";
+    } else if (slip.at === 0) {
+      /*  Called out at once rather than after six more notes. The tonic is the
+          only thing separating one mode from another, so starting on the wrong
+          one is the most useful thing the app can say. */
+      verdict = (named ? named + " starts on " : "Start on ")
+              + slip.expectedName + ", not " + slip.playedName + ".";
+    } else if (!slip.inTheScale) {
+      verdict = slip.playedName + " is not in " + (named ? named : "it")
+              + " - " + slip.expectedName + " comes next." + sofar;
     } else {
-      verdict = answer.degreesPlayed
-              + (answer.degreesPlayed === 1 ? " note in" : " notes in")
-              + ", and still " + answer.couldBe.length + " scales it could be.";
+      //  In the scale, just not yet: a different mistake and a different line.
+      verdict = "Right notes, wrong order - " + slip.expectedName
+              + " comes before " + slip.playedName + "." + sofar;
     }
 
     el.drillVerdict.textContent = verdict;
-    el.drillVerdict.classList.toggle("met", !!answer.complete);
 
-    el.drillPlayed.textContent = drill.run.map(noteName).join(" ");
+    /*  **The tick follows `played`, never `complete`.** Reaching the end of a
+        slipped run is progress and not a pass. */
+    el.drillVerdict.classList.toggle("met", !!answer.played);
+
+    drawScaleRun(slips);
 
     /*  The candidates still standing, when more than one is. Capped at the
         three the chord mode's finding row shows: a player mid-run reads one
         line, and naming nine scales would be a list rather than a reading. */
-    if (!answer.complete && answer.couldBe.length > 1) {
+    if (!answer.played && answer.couldBe.length > 1) {
       answer.couldBe.slice(0, 3).forEach(function (scale) {
         var item = document.createElement("li");
         item.textContent = scale.name + " - " + scale.notes.join(" ");
         el.drillSaid.appendChild(item);
       });
     }
+  }
+
+  /** Draws the run, with the notes the scale did not want marked.
+
+      **The indices need mapping, and getting it wrong would mark the wrong
+      note.** A slip's `at` is an index into the run the *engine* read, which has
+      immediate repeats discounted - and by pitch class, so a C followed by the C
+      above it is one note to the reading. `drill.run` is every key struck. So
+      this walks the raw run keeping the same count the engine kept, and marks
+      the notes whose counted position slipped. */
+  function drawScaleRun(slips) {
+    var slipped = {};
+
+    slips.forEach(function (one) { slipped[one.at] = true; });
+
+    el.drillPlayed.textContent = "";
+
+    var counted = -1;
+    var previous = null;
+
+    drill.run.forEach(function (note, index) {
+      var pitch = pitchClass(note);
+
+      if (previous === null || pitch !== previous) ++counted;
+      previous = pitch;
+
+      if (index > 0) el.drillPlayed.appendChild(document.createTextNode(" "));
+
+      var span = document.createElement("span");
+      if (slipped[counted]) span.className = "slip";
+      span.textContent = noteName(note);
+      el.drillPlayed.appendChild(span);
+    });
   }
 
   /** "Show me one", for a scale: named, lit and sounded in order.

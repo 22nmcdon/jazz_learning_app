@@ -453,7 +453,21 @@ re-plan something finished or assume something unfinished is done.
   `diminishedRelationTo` is. **One call is both the mark and the answer**: handed
   an empty run `drillScaleAttempt` returns the acceptable scales and their
   tonics, which is what *Show me one* reads, so a hint cannot drift from the
-  mark. **An immediate repeated note is tolerated and nothing else is.** A task
+  mark. **A wrong note does not end the run and does not pass either**: it is a
+  *slip* - recorded, the cycle held where it was, so the next right note carries
+  on and the player can finish the shape rather than start it again. So
+  **`played()` is the accept and `complete` is not**, and the two being separate
+  is what lets a shell credit the shape without implying a tick. Those are one
+  decision rather than two: forgiving a wrong note *and* passing the run would
+  let C major played from C complete a D Dorian task, so withholding the accept
+  is what keeps the first note an ordinary position instead of a guarded one.
+  **The slip count cascades and must not be "fixed" by aligning** - the cycle
+  holds, so one raised degree slips four times; measured, edit distance calls
+  that one edit but also calls D Dorian's notes "the end of C Ionian reached",
+  which is the anchor sliding. A shell leads with the *first* slip, never the
+  count. An immediate repeated note is still free, and that is a different
+  leniency from a slip: one is the same note twice, the other is the wrong note.
+  A task
   carries a scale **or** a chord, never both and never neither, and a
   chord-prompted task passes **any** scale the suggester offers, naming the one
   played — `TransitionReading::couldBe` one domain over. **The page needed a new

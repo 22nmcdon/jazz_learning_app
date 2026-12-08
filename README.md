@@ -29,7 +29,7 @@ all — see *Platform Notes* in [`CLAUDE.md`](CLAUDE.md).
 | `web` | **The user interface.** One page, served on the web and hosted by the app, plus the WebAssembly build, the offline worker and the smoke test that drives the built page. | engine API (as JSON) |
 | `app` | Platform shell: a webview showing `web/`, plus MIDI devices, the audio device and its electric piano, and file reading. | engine API, JUCE |
 | `assets` | What both shells need as files: the band's recorded instruments, and pdf.js. The app compiles these into its binary; `web/build.sh` copies them next to the page. | nothing |
-| `tests` | Engine unit tests (726), no JUCE, no third-party framework. | core engine, engine API |
+| `tests` | Engine unit tests (728), no JUCE, no third-party framework. | core engine, engine API |
 
 The core engine links no JUCE at all — that boundary is what keeps a future AUv3/VST3
 target possible without a rewrite, and the build enforces it (see below).
@@ -1301,8 +1301,15 @@ what was wanted there.
 
 **The octave does not matter.** Play it high, low, or across two octaves — it is the
 same scale, and nothing asked you for a register. A stutter does not count against
-you either: `D D E E F` is a repeated note, not a wrong one. Anything else ends the
-run, and *Clear* starts it again.
+you either: `D D E E F` is a repeated note, not a wrong one.
+
+**A wrong note does not stop you, and does not pass you either.** Play `F♯` where
+`F` was wanted and the app says so — *F♯ is not in C Ionian — F comes next* — and
+then waits exactly where it was, so the next right note carries on and you can
+finish the shape instead of starting it again. Finish a run with a wrong note in
+it and it tells you that you got to the end, and withholds the tick: the right
+notes and one other is not the scale. The notes it did not want are marked in the
+run as you go.
 
 *Find the scale* asks the other way round: a chord goes up, and you play **a** scale
 that fits it. Several do — twelve fit a `Dm7` — so it narrows as you go (*2 notes in,

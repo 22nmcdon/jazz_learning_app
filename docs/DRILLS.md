@@ -599,17 +599,72 @@ the cycle walk, not from pitch.** A player who plays D and then the E *below* it
 is still ascending as far as this reading is concerned. That is the price of
 octave-blindness and it is the right price.
 
-### What is lenient, and the one thing that is not
+### Diverged, keep going
 
-An **immediate** repeated note is tolerated: `D D E E F` is a stutter rather
-than a wrong note. A note that repeats later in the run is a divergence, not a
-repeat — the leniency is immediate and deliberately nothing more.
+The first version ended a run at the first wrong note, so the only way on was
+*Clear*. For a seven-note mode that is tolerable; for a fourteen-note pentatonic
+up and down it means starting the whole shape again over one fumbled finger. So:
 
-Nothing else bends. A wrong note ends the run, and the reading says **where** it
-left the cycle and **what was wanted there**, which is the strict reading's
-actual advantage over a tolerant one. Clearing is how a player starts again, and
-the page's own *Clear* does it — the run is what there is to clear in this
-frame, because nothing is held.
+> A played note that is not the one the cycle wants next is a **slip**: it is
+> recorded and the cycle **does not advance**. The next right note carries on
+> from where the cycle already was.
+
+**And a slip never passes.** Those are one decision rather than two, and
+together they are what holds the mode distinction without a special case
+anywhere. Forgiving a wrong note *and* passing the run would let C major played
+from C complete a D Dorian task — the opening C excused and the other six in
+order — so a tolerant reader that still passed would have needed a rule
+protecting the first note by hand. Withholding the accept instead means the
+first note is an ordinary position and there is one rule for all of them.
+
+That is why `played()` is the accept and **`complete` is not**: reaching the end
+of the shape is worth telling a player and is not a performance of the scale.
+The page says so and keeps the tick back.
+
+| Task | Run | Reading |
+|---|---|---|
+| D Dorian | `D E F G F♯ A B C` | 7 of 7, 1 slip — not played |
+| D Dorian | `C D E F G A B` | 6 of 7, 1 slip (C major from C) |
+| D Dorian | `C D E F G A B C` | 7 of 7, 1 slip — **not** played |
+| C Ionian | `D E F G A B C` | **1 of 7, 6 slips** |
+| D Dorian | `D E F G A B C` | 7 of 7, clean — **played** |
+
+**The narrowing is provably unchanged.** `couldBe` keeps the candidates tied for
+the **fewest** slips, so while any candidate is still clean the survivors are
+exactly what an elimination would have kept — tolerance only engages once
+everything has slipped.
+
+#### The count cascades, and aligning would be the wrong fix
+
+Because the cycle holds, one raised degree slips more than once: `G A B C♯ D E F`
+over G Mixolydian is **four** slips, not one, since C never arrives and every
+note after it is also a note the cycle did not want. That reads badly as a
+number, which is why the page leads with the **first** slip and what was wanted
+there.
+
+The obvious repair is an edit distance over the run, and it is wrong here.
+Measured on both cases: alignment calls the raised degree one edit — and it also
+calls **D Dorian's notes read against a C Ionian task one edit with the end of C
+Ionian reached**, because omitting the leading C lets the other six line up.
+That is the anchor sliding, which is the thing this whole reading exists to
+prevent. A reading anchored on the tonic cannot be an alignment, so the cascade
+is the price of the diagnosis and the count is not the thing to show.
+
+#### Two leniencies, and they are different
+
+An **immediate** repeated note is tolerated and costs nothing: `D D E E F` is a
+finger bouncing, not a wrong note. A **slip** costs the tick. A note that repeats
+later in the run is a slip, not a repeat — the free one is immediate and
+deliberately nothing more.
+
+#### A slip knows whether it was even in the scale
+
+`Scale::contains` — the one membership test there is — says whether the note is
+in the scale at all, which is the difference between two different mistakes and
+two different sentences: *G♭ is not in C Ionian* against *right notes, wrong
+order — F comes before G*. Getting that wrong is not hypothetical: the first
+draft of the page said "D is not C Ionian" about a D played first, and D is in C
+Ionian. It was played in the wrong place, which is a different thing.
 
 ### Two prompts, one type
 

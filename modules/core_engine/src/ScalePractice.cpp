@@ -165,80 +165,93 @@ ScaleReading readScaleAttempt (const std::vector<Scale>& acceptable,
 
     const auto run = runOf (playedMidiNotes);
 
-    /*  Every candidate with its period worked out once. A candidate with no
-        period - a definition with no intervals, which the catalogue does not
-        hold but a caller could construct - is dropped rather than divided by.
+    /*  One walk per candidate: how far along its cycle the run got, and every
+        note that was not what the cycle wanted there.
+
+        **A slip does not advance the position.** That one line is the whole of
+        "keep going": the cycle holds where it was, so the next right note
+        carries on from there rather than from wherever the wrong note happened
+        to land. It is also what makes a wrong-mode run read sharply instead of
+        vaguely - C major's notes against a C Ionian task advance every step,
+        and against a D Dorian task they do not, so the slip count separates
+        them where a set comparison could not.
     */
-    struct Candidate
+    struct Walk
     {
         Scale scale;
-        std::vector<PitchClass> period;
+        std::size_t position {};
+        std::size_t passLength {};
+        std::vector<ScaleSlip> slips;
     };
 
-    std::vector<Candidate> candidates;
+    std::vector<Walk> walks;
 
     for (const auto& scale : acceptable)
     {
-        auto period = periodOf (scale, asked);
+        const auto period = periodOf (scale, asked);
 
-        if (! period.empty())
-            candidates.push_back ({ scale, std::move (period) });
-    }
-
-    //  How far the run follows each candidate, and the furthest anybody got:
-    //  the run diverged where the best candidate stopped following it.
-    std::size_t furthest = 0;
-
-    for (const auto& candidate : candidates)
-    {
-        std::size_t matched = 0;
-
-        while (matched < run.size()
-               && run[matched] == candidate.period[matched % candidate.period.size()])
-            ++matched;
-
-        furthest = std::max (furthest, matched);
-    }
-
-    reading.degreesPlayed = static_cast<int> (furthest);
-
-    for (const auto& candidate : candidates)
-    {
-        const auto period = candidate.period.size();
-        std::size_t matched = 0;
-
-        while (matched < run.size() && run[matched] == candidate.period[matched % period])
-            ++matched;
-
-        //  Still following means it has matched everything played so far. A
-        //  candidate the run left is not listed, however close it came - the
-        //  header's rule that `couldBe` is what still survives.
-        if (matched < run.size())
+        /*  A candidate with no period - a definition with no intervals, which
+            the catalogue does not hold but a caller could construct - is
+            dropped rather than divided by. */
+        if (period.empty())
             continue;
 
-        reading.couldBe.push_back (candidate.scale);
-        addDistinct (reading.expectedNext, candidate.period[matched % period]);
+        Walk walk { scale, 0, period.size(), {} };
 
-        if (matched >= period)
-            reading.complete = true;
+        for (std::size_t i = 0; i < run.size(); ++i)
+        {
+            const auto wanted = period[walk.position % period.size()];
+
+            if (run[i] == wanted)
+            {
+                ++walk.position;
+                continue;
+            }
+
+            walk.slips.push_back ({ static_cast<int> (i), run[i], wanted,
+                                    scale.contains (run[i]) });
+        }
+
+        walks.push_back (std::move (walk));
     }
 
-    /*  Diverged: nothing follows the run any more. `expectedNext` then says
-        what was expected *where it went wrong* rather than what comes next,
-        which is the more useful sentence and the only one that still has a
-        meaning - there is no "next" once nothing is following.
-    */
-    if (reading.couldBe.empty() && ! run.empty())
-    {
-        reading.divergedAt = static_cast<int> (furthest);
+    if (walks.empty())
+        return reading;
 
-        for (const auto& candidate : candidates)
-            addDistinct (reading.expectedNext,
-                         candidate.period[furthest % candidate.period.size()]);
+    /*  The candidates tied for the fewest slips, which is an elimination
+        wherever any of them is still clean: a clean candidate beats every
+        slipped one, so the survivors are exactly what a reader that dropped a
+        candidate on its first wrong note would have kept. Slip tolerance only
+        widens this once everything has slipped, which is the case that used to
+        have no answer at all.
+    */
+    auto fewest = walks.front().slips.size();
+
+    for (const auto& walk : walks)
+        fewest = std::min (fewest, walk.slips.size());
+
+    for (const auto& walk : walks)
+    {
+        if (walk.slips.size() != fewest)
+            continue;
+
+        if (reading.couldBe.empty())
+            reading.slips = walk.slips;   // the first survivor's, as documented
+
+        reading.couldBe.push_back (walk.scale);
+        reading.degreesPlayed = std::max (reading.degreesPlayed,
+                                          static_cast<int> (walk.position));
+
+        if (walk.position >= walk.passLength)
+            reading.complete = true;
+
+        const auto period = periodOf (walk.scale, asked);
+        addDistinct (reading.expectedNext, period[walk.position % period.size()]);
     }
 
     return reading;
 }
+
 
 namespace
 {

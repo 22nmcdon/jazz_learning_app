@@ -556,13 +556,41 @@ std::string drillScaleAttempt (const char* scaleName, int tonic, const char* cho
                  + ",\"directionName\":" + quoted (scaleDirectionName (direction))
                  + ",\"notesPlayed\":" + std::to_string (played.size())
                  + ",\"degreesPlayed\":" + std::to_string (reading.degreesPlayed)
+                 /*  **`complete` is reaching the end and `played` is the
+                     accept**, and they are deliberately two keys rather than
+                     one. A run that got through the shape with a wrong note in
+                     it is worth telling a player about - it is further than
+                     nothing - but it is not a performance of the scale, so the
+                     shell must have both to say so without implying a pass. */
                  + ",\"complete\":" + (reading.complete ? "true" : "false")
+                 + ",\"played\":" + (reading.played() ? "true" : "false")
+                 + ",\"clean\":" + (reading.clean() ? "true" : "false")
                  + ",\"following\":" + (reading.following() ? "true" : "false")
                  + ",\"named\":" + (reading.named() ? "true" : "false")
-                 /*  Null rather than -1 while the run still follows something,
-                     for the reason `CompEvaluation::fit` crosses as null: a
-                     reading with nothing to report says nothing, not nought. */
-                 + ",\"divergedAt\":" + orNull (reading.divergedAt)
+                 /*  Every slip, not a count: the page marks the notes in the
+                     run it drew, so it needs their indices, and the count is
+                     the array's length. Bounded by the run the shell itself
+                     sent, so there is nothing here to cap.
+
+                     `inTheScale` is what lets a shell say *the right notes, out
+                     of order* instead of *that note is not in this scale* -
+                     `Scale::contains`' answer, carried rather than recomputed. */
+                 + ",\"slips\":" + jsonArray (reading.slips,
+                                              [preferSharps] (const ScaleSlip& slip)
+                   {
+                       const auto accidental = preferSharps ? Accidental::sharps
+                                                            : Accidental::flats;
+
+                       return "{\"at\":" + std::to_string (slip.at)
+                            + ",\"played\":" + std::to_string (slip.played)
+                            + ",\"expected\":" + std::to_string (slip.expected)
+                            + ",\"playedName\":"
+                            + quoted (pitchClassName (slip.played, accidental))
+                            + ",\"expectedName\":"
+                            + quoted (pitchClassName (slip.expected, accidental))
+                            + ",\"inTheScale\":" + (slip.inTheScale ? "true" : "false")
+                            + "}";
+                   })
                  + ",\"expectedNext\":" + jsonArray (reading.expectedNext,
                                                      [] (PitchClass pitchClass)
                    {

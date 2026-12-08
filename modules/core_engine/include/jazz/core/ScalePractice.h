@@ -137,44 +137,108 @@ struct ScaleSet
 */
 std::vector<Scale> acceptableScalesFor (const ScaleTask& task, const ScaleStyle* style);
 
+/** One note that was not the one the cycle wanted next.
+
+    **The cycle does not advance past a slip**, which is what lets a run carry
+    on: the next right note continues from where the cycle already was, so one
+    fumbled finger does not cost the shape. A slip is recorded rather than
+    forgiven, because it costs the accept - see `ScaleReading::played`.
+*/
+struct ScaleSlip
+{
+    /** Index into the run, with immediate repeats discounted. Zero means the
+        very first note, which is the case a shell should name outright: the
+        tonic is what separates one mode from another. */
+    int at {};
+
+    PitchClass played {};
+
+    /** What the cycle still wants here, since it did not advance. */
+    PitchClass expected {};
+
+    /** Whether the note is in the scale at all, from `Scale::contains`.
+
+        The difference between *the right notes in the wrong order* and *a note
+        that is not in this scale*, which are worth saying differently. Asked of
+        the one membership test there is rather than worked out here.
+    */
+    bool inTheScale {};
+};
+
 /** What a run of single notes read as.
 
     **It holds a list and not a scale**, for the same reason `TransitionReading`
     does: until a run has gone far enough, several candidates still follow, and
     a reader that returned one would be picking by accident.
+
+    **A run is never stopped by a wrong note, and a wrong note is never
+    forgiven.** Those are one decision rather than two, and together they are
+    what keeps the mode distinction without a special case anywhere. Forgiving a
+    wrong note *and* passing the run would let C major played from C complete a
+    D Dorian task - the opening C excused, the other six notes in order - so a
+    tolerant reader that still passed would have needed a rule protecting the
+    first note by hand. Withholding the accept instead means the first note is
+    an ordinary position and there is one rule for all of them.
 */
 struct ScaleReading
 {
-    /** Every acceptable scale whose cycle the run still follows, in order.
-        Empty once the run has left all of them. **Never trimmed to one.** */
+    /** The acceptable scales the run follows best: those tied for the **fewest
+        slips**, in the engine's own order. **Never trimmed to one.**
+
+        Tied rather than slip-free, which is what makes a run that has left
+        every candidate still say something useful. It also means this is
+        **unchanged from an elimination** whenever any candidate is still clean,
+        since a clean candidate beats every slipped one - so slip tolerance
+        only ever engages once everything has slipped. */
     std::vector<Scale> couldBe;
 
-    /** How many notes of the run matched before it diverged, repeats
-        discounted. This is a count of positions, not a mark. */
+    /** How far along its cycle the best candidate has got, repeats discounted.
+        A count of positions, not a mark - the same kind of thing `chordsPlayed`
+        is on a transition reading. */
     int degreesPlayed {};
 
-    /** Where the run left every candidate's cycle, as an index into the run
-        with immediate repeats removed. Nothing while it still follows one. */
-    std::optional<int> divergedAt;
+    /** Every slip in the run, in order. Empty for a clean run.
 
-    /** The pitch classes a surviving candidate would take next - or, once
-        diverged, what was expected where it went wrong. Distinct, in order.
+        The **first survivor's**, which matters only when candidates tie: two
+        scales with one slip each may have slipped in different places, and the
+        reading names one of them rather than merging two accounts of what
+        happened. The count is `slips.size()`. */
+    std::vector<ScaleSlip> slips;
 
-        Handed an empty run this is the candidates' tonics, which is what makes
-        the same call answer *show me one*. */
+    /** The pitch classes a surviving candidate wants next. Distinct, in order.
+
+        After a slip this is still what was wanted *there*, because the cycle
+        did not advance - so this needs no second meaning and there is no
+        branch for one. Handed an empty run it is the candidates' tonics, which
+        is what makes the same call answer *show me one*. */
     std::vector<PitchClass> expectedNext;
 
-    /** A full pass of some surviving candidate has been played.
+    /** A full pass of some surviving candidate has been reached.
 
         Per candidate rather than per reading, because a pentatonic's pass is
-        five notes and a bebop scale's is eight. The first to complete wins,
-        which is honest: it is the scale you played. */
+        five notes and a bebop scale's is eight.
+
+        **Reaching the end is not the same as playing the scale** - see
+        `played`. This says the shape was got through, which is worth telling a
+        player; it says nothing about whether it was got through cleanly. */
     bool complete {};
 
     bool following() const { return ! couldBe.empty(); }
 
     /** Exactly one candidate survives, so it can be named outright. */
     bool named() const { return couldBe.size() == 1; }
+
+    bool clean() const { return slips.empty(); }
+
+    /** The scale was played: every degree, in order, and only the right notes.
+
+        **This is the accept, and `complete` is not.** A run that reached the end
+        with a wrong note in it is not a performance of the scale - it is the
+        right notes and one other, which is a different thing. A boolean rather
+        than a number for the reason `meets` is one: the task named the scale,
+        so whether it was played is a fact about the run rather than a judgement
+        needing a standard. */
+    bool played() const { return complete && clean(); }
 };
 
 /** Which of @p acceptable the run @p playedMidiNotes is following.
@@ -188,9 +252,29 @@ struct ScaleReading
                  quietly accept a descending run, because the direction is part
                  of what was asked.
 
-    **An immediate repeated note is tolerated**: `D D E E F` is a stutter rather
-    than a wrong note, and it is the only leniency in an otherwise strict walk.
-    A note that repeats later in the run is not a repeat, it is a divergence.
+    **Two leniencies, and they are different on purpose.** An immediate repeated
+    note is tolerated and costs nothing: `D D E E F` is a finger bouncing, not a
+    wrong note. Any *other* note the cycle did not want is a **slip** - recorded,
+    the cycle held where it was, and the run carried on. A note that repeats
+    later in the run is not a repeat, it is a slip.
+
+    So a wrong note costs the accept rather than the attempt: `played()` goes,
+    `complete` can still arrive, and the player can finish the shape instead of
+    starting it again. `ScaleReading` has why those two are one decision.
+
+    **The slip count cascades, and this must not be "fixed" by aligning.** A
+    player who raises one degree and carries on - `G A B C# D E F` over G
+    Mixolydian - slips four times, not once, because the cycle holds at C and
+    never gets it. That reads badly as a number, which is why a shell leads with
+    the *first* slip and what was wanted there rather than with the count.
+
+    The obvious repair is an edit distance over the run, and it is wrong here.
+    Measured on both cases: alignment calls the raised degree one edit, and it
+    also calls **D Dorian's notes read against a C Ionian task one edit with the
+    end of C Ionian reached** - omitting the leading C lets the other six line
+    up. That is the anchor sliding, which is the one thing this whole file exists
+    to prevent. A reading anchored on the tonic cannot be an alignment, so the
+    cascade is the price of the diagnosis and the count is not the thing to show.
 
     Membership and the cycle are `Scale::contains` and `Scale::pitchClasses` -
     there is no second reader of scale theory in this file.

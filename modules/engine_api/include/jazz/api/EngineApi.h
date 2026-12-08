@@ -564,6 +564,15 @@ std::string drillTransitionAttempt (const char* fromSymbol, const char* toSymbol
     `drillTransitionAttempt` gives - an accept is honest because the task named
     the scale, and nothing here states anything measurable about how it was
     played.
+
+    **A wrong note does not end the run, and does not pass either.** It comes
+    back in `slips` - where it was, what was struck, what the cycle still wants
+    there, and whether the note is in the scale at all - and the cycle holds its
+    position, so the next right note carries on and the player can finish the
+    shape. `complete` can therefore arrive on a run that was not played
+    cleanly, which is why **`played` is the accept and `complete` is not**: one
+    says the shape was got through, the other says it was got through with only
+    the right notes. A shell showing a tick reads `played`.
 */
 std::string drillScaleAttempt (const char* scaleName, int tonic, const char* chordSymbol,
                                const char* directionKey, const char* styleKey,

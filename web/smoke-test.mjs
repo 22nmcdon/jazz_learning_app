@@ -4947,21 +4947,72 @@ try {
     check("clearing takes the run and the reading away",
           await drills.locator("#drillRead").isHidden());
 
-    /*  The same seven notes from the wrong one. The first note already leaves
-        C Ionian's cycle, so this diverges at nought - which is the honest
-        answer and the one a set comparison could never give.  */
+    /*  The same seven notes from the wrong one. The very first note is already
+        not where C Ionian starts, and the tonic is the only thing separating
+        one mode from another - so the app says that at once rather than after
+        six more notes.  */
     for (const note of [62, 64, 65, 67]) {
       await drills.locator(`#keyboard .key[data-note="${note}"]`).click();
     }
 
     await drills.waitForFunction(
-      () => /^Not this one: /.test(document.querySelector("#drillVerdict").textContent),
+      () => /starts on /.test(document.querySelector("#drillVerdict").textContent),
       null, { timeout: 15000 });
 
     const wrongMode = (await drills.locator("#drillVerdict").textContent()).trim();
 
-    check(`the same notes from the wrong one is not the scale (${wrongMode})`,
-          /^Not this one: C comes next, after 0 notes\.$/.test(wrongMode));
+    check(`starting on the wrong note is named at once (${wrongMode})`,
+          /^C Ionian starts on C, not D\.$/.test(wrongMode));
+    check("and it is not marked as played",
+          !(await drills.locator("#drillVerdict").evaluate((n) => n.classList.contains("met"))));
+
+    /*  **Diverged, keep going.** The run is not dead: play the rest of C Ionian
+        correctly after the wrong start and it reaches the end of the shape -
+        which the app says - but the tick is withheld, because the right notes
+        and one other is not the scale. This is the whole affordance in one
+        gesture, and the two halves of it are asserted separately.  */
+    await drills.locator("#clearKeys").click();
+
+    for (const note of [62, 60, 62, 64, 65, 67, 69, 71]) {
+      await drills.locator(`#keyboard .key[data-note="${note}"]`).click();
+    }
+
+    await drills.waitForFunction(
+      () => /^All of it, but /.test(document.querySelector("#drillVerdict").textContent),
+      null, { timeout: 15000 });
+
+    const kept = (await drills.locator("#drillVerdict").textContent()).trim();
+
+    /*  D *is* in C Ionian - it was played first, not wrongly - so the sentence
+        has to say that rather than "D is not C Ionian", which is what the first
+        draft said. A note in the scale and a note outside it are different
+        mistakes. */
+    check(`a slipped run still reaches the end (${kept})`,
+          /^All of it, but C Ionian starts on C, not D\. Again\?$/.test(kept));
+    check("but reaching the end with a slip is not a pass",
+          !(await drills.locator("#drillVerdict").evaluate((n) => n.classList.contains("met"))));
+
+    //  And the note that was not wanted is marked in the run, not just counted.
+    const marked = await drills.locator("#drillPlayed .slip").allTextContents();
+
+    check(`the slipped note is marked in the run (${JSON.stringify(marked)})`,
+          marked.length === 1 && marked[0] === "D4");
+
+    //  A clean run of the same scale does get the tick, so the check above is
+    //  about the slip rather than about the verdict never saying yes.
+    await drills.locator("#clearKeys").click();
+
+    for (const note of [60, 62, 64, 65, 67, 69, 71]) {
+      await drills.locator(`#keyboard .key[data-note="${note}"]`).click();
+    }
+
+    await drills.waitForFunction(
+      () => document.querySelector("#drillVerdict").classList.contains("met"),
+      null, { timeout: 15000 });
+
+    check("a clean run is the one that passes",
+          (await drills.locator("#drillVerdict").textContent()).trim() === "That is C Ionian."
+            && (await drills.locator("#drillPlayed .slip").count()) === 0);
 
     /*  Octave-blind: the same pitch classes an octave down still pass. An
         octave and not two, because the keyboard is drawn C3 to C5 by default
