@@ -15,6 +15,7 @@
 // `Wire.cpp` holding ten of them would be a translation unit that exists to
 // hold a translation unit.
 
+#include "jazz/core/Scale.h"
 #include "jazz/core/VoicingAnalyzer.h"
 
 #include <optional>
@@ -26,7 +27,9 @@ namespace jazz::api::wire
 
 /*  Named one at a time rather than with `using namespace jazz::core`, which a
     header has no business doing to every file that includes it. */
+using jazz::core::Accidental;
 using jazz::core::FindingSeverity;
+using jazz::core::Scale;
 using jazz::core::VoicingType;
 
 /** The voicing shape a key off the wire names, if it names one.
@@ -266,6 +269,34 @@ inline std::optional<int> numberIn (const std::string& text, int low, int high)
     {
         return {};
     }
+}
+
+/** A scale's title, taken from the scale's **own** first note.
+
+    `Scale::name` spells its tonic from the accidental it is handed, which is
+    one answer, while `noteNames` derives the scale's letters, which is another
+    - and they can differ. That is not hypothetical: it is the shape of the bug
+    fixed one change ago ("F# Blues Scale - Gb A B C Db E", a title and its
+    notes disagreeing on one line), arriving from the other side now that every
+    scale with a letter pattern derives its own spelling.
+
+    Building the title out of the first note settles it **by construction**
+    rather than by handing the same hint to two places and hoping. @p preferred
+    still reaches `noteNames`, where it steers the scales that have no letters
+    of their own.
+
+    Here rather than in either caller because both the drills and the bar
+    dialog want it, which is this header's stated bar.
+*/
+inline std::string scaleTitle (const Scale& scale,
+                               std::optional<Accidental> preferred = std::nullopt)
+{
+    const auto names = scale.noteNames (preferred);
+
+    if (scale.definition == nullptr || names.empty())
+        return scale.name (preferred.value_or (Accidental::flats));
+
+    return names.front() + " " + scale.definition->name;
 }
 
 } // namespace jazz::api::wire

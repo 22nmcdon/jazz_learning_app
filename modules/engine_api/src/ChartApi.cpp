@@ -79,7 +79,7 @@ std::string scaleSuggestionJson (const ScaleSuggestion& suggestion,
 
     const auto names = suggestion.scale.noteNames (preferred);
 
-    return "{\"name\":" + quoted (suggestion.scale.name (preferred.value_or (Accidental::flats)))
+    return "{\"name\":" + quoted (scaleTitle (suggestion.scale, preferred))
          + ",\"noteNames\":" + jsonArray (names, [] (const std::string& n) { return quoted (n); })
          + ",\"pitchClasses\":" + pitches
          + ",\"avoidPitchClasses\":" + avoid

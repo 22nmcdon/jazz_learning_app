@@ -257,16 +257,37 @@ the degree it displaced — so a raised 4th is `F#`, because the F was what the
 cycle wanted. A blanket choice of accidental cannot do this: "always sharp"
 gives #1 #2 #4 #5 #6 over a major scale where the convention is b2 b3 #4 b6 b7.
 
-**Still true, and now the only part that is: the eight-note scales are not
-letter-spelled.** C bebop dominant reads `C D E F G A A# B` where a musician
-writes `B♭ B`. Measured, this is conventional rather than derivable —
-minimising accidentals **ties** at one accidental either way, and every
-tie-break tried fixes one scale and breaks another: *prefer the later repeat*
-gives the right `C D E F G A B♭ B` and the right `C D E F G A♭ A B`, and the
-wrong `D E F G♭ G A B C` for bebop dorian, where `F♯` is the convention. Doing
-it properly means a hand-written spelling per scale, which is the kind of
-unsourced table this project's own rule declines. The fallback stays; it just
-no longer contradicts the title above it.
+~~**Still true: the eight-note scales are not letter-spelled.**~~ **Done, as a
+table.** Eight of the nine scales that do not fit seven letters now carry a
+letter pattern in `scaleCatalogue()`, so C bebop dominant reads `C D E F G A
+B♭ B` and C minor pentatonic `C E♭ F G B♭`.
+
+The measurement that said this was *conventional rather than derivable* still
+stands and is why it is a **table with a source** rather than an algorithm:
+minimising accidentals ties at one either way, and every tie-break tried fixes
+one scale and breaks another. That cleared `VoicingCatalogue.h`'s bar instead —
+content goes in when each entry says why. Two were genuinely contested and the
+project owner settled them: bebop major's added note is a **raised fifth**, the
+blues scale's blue note a **flattened fifth**.
+
+**Whole tone deliberately has no pattern, and it is the one that shows why one
+cannot always be written.** Six notes over seven letters leaves one letter
+unused, and which one depends on the key, because a symmetric scale has no
+parent to inherit degree names from. Fixed at "skip the seventh" it was
+measured worse in eight keys of twelve — `E` came back `Fb Gb Ab Bb C D` and
+`A` came back `A B C# D# E# Fx`, against plain naming's correct `E F# G# A# C
+D` and `A B C# D# F G`.
+
+The two diminished scales **do** carry patterns, but needed two guards, both
+measured into existence: a pattern is dropped where it would need a **double
+accidental** (`Ab Bbb Cb C D Eb F Gb`), and where the **tonic** would not be
+spelled as plainly as its pitch allows (`Cb Db Eb Fb Gb G Ab Bb` for B bebop
+major). Either way the scale falls back to plain names, which beats a correct
+spelling nobody writes.
+
+What is left here is small and cosmetic: a pattern is consistent rather than
+idiomatic in remote keys, so B♭ blues reads `B♭ D♭ E♭ F♭ F A♭` where many would
+write `E` for that `F♭`.
 
 ### Answered: whether a run should be able to carry on past a wrong note
 

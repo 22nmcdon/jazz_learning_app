@@ -484,9 +484,27 @@ re-plan something finished or assume something unfinished is done.
   forcing flats on A harmonic minor would write `Ab` for a seventh it calls G#;
   that asymmetry looks like a bug and is pinned by a test. Both shells take the
   preference from `ChordSymbol::accidental()`, never by sniffing a display
-  string. The eight-note scales are still not letter-spelled, and
-  `docs/HANDOFF.md` has the measurement showing that is conventional rather
-  than derivable.
+  string.
+- **A scale that does not fit seven letters carries a letter pattern, and that
+  pattern is content with a source.** Eight of the nine do; the catalogue says
+  why each is what it is, on `VoicingCatalogue.h`'s terms, because minimising
+  accidentals **ties** and no tie-break settles every scale. Two were contested
+  and are settled: **bebop major's added note is a raised fifth**, **the blues
+  scale's blue note a flattened fifth**, both pinned by name in a test so
+  neither is quietly flipped. **Whole tone has no pattern on purpose** - a
+  symmetric scale has no parent to inherit degree names from, so which letter
+  goes unused depends on the key, and a fixed pattern was measured worse in
+  eight keys of twelve. Two guards send a pattern back to plain names where the
+  key has outrun it: a **double accidental**, and a **tonic** spelled less
+  plainly than its pitch allows. **One function chooses every letter in the
+  engine** - `bestLetters`, read by both `noteNames` and `spell` - and it is a
+  function of the definition and the tonic and nothing else, so no caller's
+  preference can make the two disagree.
+- **A scale's title is built from its own first note**, by `wire::scaleTitle`,
+  not by handing the same accidental to `name()` and `noteNames()` and hoping.
+  A derived spelling can legitimately differ from what a chord above it would
+  prefer, so this is the only thing that keeps the two from contradicting each
+  other - the "F# title, Gb notes" bug, prevented by construction.
 - **A progression is a field on `DrillSet`, not a third type** —
   `progressionLength`, because the question has not changed: still *play this
   chord as this shape*, one at a time, marked as before. Only **`tasksWithin`**

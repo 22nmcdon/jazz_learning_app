@@ -147,28 +147,6 @@ DrillTask taskFrom (const ChordSymbol& chord, VoicingType shape,
     return task;
 }
 
-/*  A scale spelled the way the task that asked for it is spelled.
-
-    `Scale::name` defaults to flats, so a scale offered for an `F#m7b5` came
-    back as "Gb Locrian natural 2" - not wrong, and jarring: the stand says F#
-    and the answer said Gb. Measured on the chord-prompted set, where it was
-    the one sharp chord of eight.
-
-    Taken from `ChordSymbol::accidental()`, which is the field `toString` reads,
-    so the chord spells its scales the way the player wrote it. Nothing to
-    infer: an earlier version sniffed the prompt string for a '#', which is a
-    guess about a display string rather than an answer about a chord.
-
-    A task with no chord passes nothing, and `Scale::name`'s own default takes
-    over. **A seven-note scale would ignore a preference anyway** - its letters
-    are derived, not chosen - so this only ever steers the scales that fall back
-    to plain names.
-*/
-std::string scaleNameFor (const Scale& scale, std::optional<Accidental> preferred)
-{
-    return scale.name (preferred.value_or (Accidental::flats));
-}
-
 /*  One scale, as both an answer and something to light up on a keyboard.
 
     `cycle` is the pitch classes **in playing order for the direction asked**,
@@ -180,7 +158,7 @@ std::string scaleNameFor (const Scale& scale, std::optional<Accidental> preferre
 std::string scaleJson (const Scale& scale, std::optional<Accidental> preferred,
                        ScaleDirection direction)
 {
-    return "{\"name\":" + quoted (scaleNameFor (scale, preferred))
+    return "{\"name\":" + quoted (scaleTitle (scale, preferred))
          + ",\"definition\":"
          + quoted (scale.definition != nullptr ? scale.definition->name : std::string())
          + ",\"tonic\":" + std::to_string (scale.tonic)

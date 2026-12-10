@@ -30,6 +30,23 @@ struct ScaleDefinition
     std::string name;            ///< "Lydian Dominant"
     ScaleFamily family {};
     std::vector<int> intervals;  ///< semitones above the tonic, starting at 0
+
+    /** Which letter names each degree, counting from the tonic's own letter.
+        Empty for a scale that fits seven letters, which derives them instead.
+
+        **Content, and it carries a source**, on the terms `VoicingCatalogue.h`
+        sets: a scale with more or fewer notes than letters has no arithmetic
+        that settles its spelling, because minimising accidentals ties. So the
+        nine that need one say which letter each degree takes and why, and the
+        catalogue is where the reasoning sits.
+
+        A pattern rather than a list of names, so one entry covers all twelve
+        keys: `spelled()` works out the accidental from the letter and the
+        pitch. **A repeated number is a repeated letter**, which is what an
+        eight-note scale needs - bebop dominant's `0 1 2 3 4 5 6 6` is the
+        Mixolydian letters with the seventh used twice, Bb and then B.
+    */
+    std::vector<int> letters;
 };
 
 /** A scale definition rooted on a specific pitch: "Bb Lydian Dominant". */

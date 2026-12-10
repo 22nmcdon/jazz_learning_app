@@ -679,8 +679,38 @@ would break the moment a task asks for a descending run.
 **Where the spelling is still chosen rather than derived**, `noteNames` takes a
 preference, and both shells give it `ChordSymbol::accidental()` — the field
 `toString` already reads, rather than sniffing a '#' out of a display string. A
-seven-note scale **ignores** the preference, since its letters are derived;
-`docs/HANDOFF.md` records why the eight-note scales are left to the fallback.
+seven-note scale **ignores** the preference, since its letters are derived.
+
+#### The eight scales that carry a letter pattern
+
+A scale with more or fewer notes than letters has no arithmetic that settles
+its spelling — minimising accidentals ties — so eight of them carry a pattern
+in `scaleCatalogue()` saying which letter each degree takes. **A pattern, not a
+list of names**, so one entry covers all twelve keys: bebop dorian's
+`0 1 2 2 3 4 5 6` reads `C D E♭ E F G A B♭` from C and `D E F F♯ G A B C` from
+D, the repeat moving with the key.
+
+This is **content with a source**, on `VoicingCatalogue.h`'s terms, and the
+catalogue carries the reasoning beside each entry. The pentatonics are
+derivations rather than choices — the major without its fourth and seventh, the
+natural minor without its second and sixth. Two were genuinely contested and
+the project owner settled them: **bebop major's added note is a ♯5**
+(`C D E F G G♯ A B`), **the blues scale's blue note a ♭5** (`C E♭ F G♭ G B♭`).
+Both are pinned by name in a test.
+
+**Whole tone has no pattern, and it is the one that shows why a pattern is not
+always possible.** Six notes over seven letters leaves one unused, and which
+one depends on the key, because a symmetric scale has no parent to inherit
+degree names from. Measured, fixing it was worse in eight keys of twelve.
+
+**Two guards** send a pattern back to plain names where the key outruns it: a
+**double accidental**, and a **tonic** spelled less plainly than its pitch
+allows. The second exists because the first alone made things worse — B bebop
+major lost its `F𝄪` candidate and kept `C♭ D♭ E♭ F♭ G♭ G A♭ B♭`, a correct
+spelling of a scale nobody would title that way.
+
+The cost, kept visible: a pattern is consistent rather than idiomatic in remote
+keys, so B♭ blues reads `B♭ D♭ E♭ F♭ F A♭`.
 
 #### A slip knows whether it was even in the scale
 
