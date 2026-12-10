@@ -47,7 +47,20 @@ std::string chordToneJson (const ChordTone& tone, PitchClass root)
          + ",\"essential\":" + (tone.essential ? "true" : "false") + "}";
 }
 
-std::string scaleSuggestionJson (const ScaleSuggestion& suggestion)
+/*  A scale offered for a bar, spelled the way that bar's chord is spelled.
+
+    `Scale::name` and `noteNames` both default to flats on their own, so an
+    `F#m7b5` bar used to be offered "Gb Locrian natural 2" - the chord written
+    one way and the scale over it the other. The chord's own
+    `ChordSymbol::accidental()` settles it, which is the same fix the drills
+    take and the same accessor.
+
+    **A seven-note scale ignores the preference**, deriving its letters from the
+    arithmetic: this only steers the pentatonic, symmetric and bebop scales,
+    which fall back to plain names.
+*/
+std::string scaleSuggestionJson (const ScaleSuggestion& suggestion,
+                                 std::optional<Accidental> preferred)
 {
     std::string pitches = "[";
     const auto pitchClasses = suggestion.scale.pitchClasses();
@@ -64,9 +77,9 @@ std::string scaleSuggestionJson (const ScaleSuggestion& suggestion)
 
     avoid += "]";
 
-    const auto names = suggestion.scale.noteNames();
+    const auto names = suggestion.scale.noteNames (preferred);
 
-    return "{\"name\":" + quoted (suggestion.scale.name())
+    return "{\"name\":" + quoted (suggestion.scale.name (preferred.value_or (Accidental::flats)))
          + ",\"noteNames\":" + jsonArray (names, [] (const std::string& n) { return quoted (n); })
          + ",\"pitchClasses\":" + pitches
          + ",\"avoidPitchClasses\":" + avoid
@@ -208,7 +221,12 @@ std::string scalesForChord (const char* symbol, const char* style)
                  + ",\"styleHasNothing\":" + (styleHasNothing ? "true" : "false")
                  + ",\"tones\":" + jsonArray (tones, [&chord] (const ChordTone& tone)
                    { return chordToneJson (tone, chord->root()); })
-                 + ",\"scales\":" + jsonArray (suggestions, scaleSuggestionJson) + "}");
+                 + ",\"scales\":" + jsonArray (suggestions,
+                                                [&chord] (const ScaleSuggestion& suggestion)
+                   {
+                       return scaleSuggestionJson (suggestion, chord->accidental());
+                   })
+                 + "}");
 }
 
 std::string grooves (const char* chartStyle)

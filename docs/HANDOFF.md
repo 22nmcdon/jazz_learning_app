@@ -238,33 +238,35 @@ turned out to need is in `docs/SOLO_PRACTICE.md`.
 
 ## Loose ends
 
-### `Scale::noteNames()` cannot be asked for sharps
+### ~~`Scale::noteNames()` cannot be asked for sharps~~ — answered
 
-Found while putting the scale drills on the wire, and left alone deliberately.
-`Scale::name` takes an `Accidental`, so a scale offered for an `F#m7b5` can be
-titled "F# Locrian natural 2" — and `drillScaleAttempt` does exactly that, from
-the chord symbol's own spelling, because `ChordSymbol::toString` already
-remembers which the player wrote.
+**Fixed.** `noteNames` takes an optional `Accidental` now, and the two symptoms
+were one bug: the title was *told* a spelling and the notes *chose* one, so a
+scale offered for an `F#m7b5` came back titled "F# Blues Scale" with its notes
+written "Gb A B C Db E", on a single line. Both the drills and chord practice's
+bar dialog pass the chord's own `ChordSymbol::accidental()`, which is the field
+`toString` already reads — so nothing is inferred and nothing is sniffed out of
+a display string, as the drill used to do with `prompt().find('#')`.
 
-`Scale::noteNames()` takes no such argument. Its own doc says scales that do not
-map onto seven letters — pentatonics, whole tone, diminished, bebop — "fall back
-to plain sharp or flat names", and the fallback is flats. So the drill shows
-**"F# Blues Scale — Gb A B C Db E"**: the title sharp and the notes flat, in one
-line.
+**A seven-note scale ignores the preference**, deriving its letters from the
+arithmetic, and that asymmetry is deliberate: forcing flats on A harmonic minor
+would mean writing `Ab` for a seventh the scale calls G#.
 
-Not fixed here because `noteNames()` is shared theory — the bar dialog and solo
-practice read it too — so giving it an accidental is a change to what every
-reader of a scale sees, which wants its own look rather than riding along with a
-drill. The arithmetic is right either way; only the spelling is inconsistent,
-and only on the scales that have no seven-letter spelling.
+A note read *against* a scale now goes through `Scale::spell`, which names it by
+the degree it displaced — so a raised 4th is `F#`, because the F was what the
+cycle wanted. A blanket choice of accidental cannot do this: "always sharp"
+gives #1 #2 #4 #5 #6 over a major scale where the convention is b2 b3 #4 b6 b7.
 
-**A slipped note has the same shape of problem**, and it arrived later: a player
-who raises the 4th of C Ionian is told *"Gb is not in C Ionian"*, because the
-accidental comes from the task's own symbol and "C Ionian" carries no sharp. The
-message is true and the spelling is not what a musician would write — the raised
-4th of C is F♯. Doing better needs the *degree* being altered, not just the pitch
-class, which is real theory rather than a lookup, so it belongs with whatever
-fixes `noteNames()`.
+**Still true, and now the only part that is: the eight-note scales are not
+letter-spelled.** C bebop dominant reads `C D E F G A A# B` where a musician
+writes `B♭ B`. Measured, this is conventional rather than derivable —
+minimising accidentals **ties** at one accidental either way, and every
+tie-break tried fixes one scale and breaks another: *prefer the later repeat*
+gives the right `C D E F G A B♭ B` and the right `C D E F G A♭ A B`, and the
+wrong `D E F G♭ G A B C` for bebop dorian, where `F♯` is the convention. Doing
+it properly means a hand-written spelling per scale, which is the kind of
+unsourced table this project's own rule declines. The fallback stays; it just
+no longer contradicts the title above it.
 
 ### Answered: whether a run should be able to carry on past a wrong note
 

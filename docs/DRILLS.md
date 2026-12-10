@@ -657,11 +657,36 @@ finger bouncing, not a wrong note. A **slip** costs the tick. A note that repeat
 later in the run is a slip, not a repeat — the free one is immediate and
 deliberately nothing more.
 
+#### Spelled by the scale, not by the reply
+
+A note read against a scale is named by **the degree it displaced**, through
+`Scale::spell`. Raise the 4th of C Ionian and the app says *F♯ is not in C
+Ionian — F comes next*, because F was what the cycle wanted; a bare pitch class
+spelled flat would call it G♭, which reads as a different degree.
+
+This has to be relative. A blanket "spell a chromatic note sharp" gives ♯1 ♯2
+♯4 ♯5 ♯6 over a major scale where the convention is ♭2 ♭3 ♯4 ♭6 ♭7 — right once
+in five — and "always flat" gets the one case anybody actually meets wrong. The
+same pitch class played where a G was wanted is G♭, not F♯, and that is the
+point rather than an inconsistency.
+
+An in-scale note is spelled by the scale too, so the 6th of F♯ Locrian natural
+2 is `G♯` and not the `A♭` a pitch-class name gives it. The run readout uses
+the same spelling as the sentence above it: the engine sends each scale note
+beside the pitch class it belongs to, because guessing that order from `cycle`
+would break the moment a task asks for a descending run.
+
+**Where the spelling is still chosen rather than derived**, `noteNames` takes a
+preference, and both shells give it `ChordSymbol::accidental()` — the field
+`toString` already reads, rather than sniffing a '#' out of a display string. A
+seven-note scale **ignores** the preference, since its letters are derived;
+`docs/HANDOFF.md` records why the eight-note scales are left to the fallback.
+
 #### A slip knows whether it was even in the scale
 
 `Scale::contains` — the one membership test there is — says whether the note is
 in the scale at all, which is the difference between two different mistakes and
-two different sentences: *G♭ is not in C Ionian* against *right notes, wrong
+two different sentences: *F♯ is not in C Ionian* against *right notes, wrong
 order — F comes before G*. Getting that wrong is not hypothetical: the first
 draft of the page said "D is not C Ionian" about a D played first, and D is in C
 Ionian. It was played in the wrong place, which is a different thing.

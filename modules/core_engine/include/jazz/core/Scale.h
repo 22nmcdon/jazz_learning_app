@@ -3,6 +3,7 @@
 #include "jazz/core/Pitch.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -51,8 +52,51 @@ struct Scale
         G A B C# D E F rather than G A B Db D E F. Scales that do not map onto
         seven letters - pentatonics, whole tone, diminished, bebop - fall back
         to plain sharp or flat names.
+
+        @param preferred  which way to spell that **fallback**. Nothing keeps
+                 the per-tonic guess this has always made.
+
+        **A seven-note scale ignores it, and that asymmetry is the point.** Its
+        letters are already determined by the arithmetic above, so there is
+        nothing left to prefer: asking A harmonic minor for flats would have to
+        answer `A B C D E F Ab` for a scale whose seventh is G#, which is not a
+        spelling anybody wants. A preference steers the guess and never
+        overrules a derivation. A test pins both halves.
+
+        This exists because a caller that asked `name()` for sharps used to get
+        its notes in flats - "F# Blues Scale - Gb A B C Db E", the title and the
+        notes disagreeing on one line, because the two decided separately.
     */
-    std::vector<std::string> noteNames() const;
+    std::vector<std::string> noteNames (std::optional<Accidental> preferred = std::nullopt) const;
+
+    /** How this scale writes @p pitchClass, in or out of the scale.
+
+        The question every display site actually has, answered in one place
+        rather than by each caller reaching for `pitchClassName` and picking an
+        accidental for itself.
+
+        @param insteadOf  the note that was wanted where @p pitchClass was
+                 played, when there is one.
+
+        Three steps:
+
+        1. **In the scale** - its own letter, from `noteNames()`. So the 6th of
+           F# Locrian natural 2 is `G#`, not the `Ab` a bare pitch-class name
+           gives it against a scale that calls it G#.
+        2. **Out of it, a semitone from @p insteadOf** - that degree's letter,
+           raised or lowered. Expected `F` and played a semitone above it is
+           `F#`, because the note is being named against the thing it was played
+           instead of.
+        3. **Otherwise** - a plain name, spelled the way the fallback would.
+
+        **Step 2 is relative rather than absolute on purpose.** A blanket "spell
+        a chromatic note sharp" gives #1 #2 #4 #5 #6 over a major scale where
+        the convention is b2 b3 #4 b6 b7 - right once in five. Naming the note
+        against the degree it displaced gets the common cases right without a
+        table of conventions nobody can check.
+    */
+    std::string spell (PitchClass pitchClass,
+                       std::optional<PitchClass> insteadOf = std::nullopt) const;
 
     bool contains (PitchClass pitchClass) const;
 };

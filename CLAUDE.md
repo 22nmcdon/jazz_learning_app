@@ -474,6 +474,19 @@ re-plan something finished or assume something unfinished is done.
   buffer**, `drill.run`, because `state.heldNotes` is sorted and `midi.chord`
   resets on release, so neither can hold a sequence; it is fed by
   `drillNotePlayed`, the third sibling of `soloNotePlayed` and `compNotePlayed`.
+- **A note is spelled by the scale it is read against, never by an accidental
+  chosen for a whole reply.** `Scale::spell` names an in-scale note with the
+  scale's own letter and a chromatic one by **the degree it displaced** - a
+  raised 4th is `F#` because the F was what the cycle wanted. A blanket choice
+  cannot do this: "always sharp" gives #1 #2 #4 #5 #6 over a major scale where
+  the convention is b2 b3 #4 b6 b7. **`noteNames` takes a preference that
+  steers only the fallback**, because a seven-note scale derives its letters and
+  forcing flats on A harmonic minor would write `Ab` for a seventh it calls G#;
+  that asymmetry looks like a bug and is pinned by a test. Both shells take the
+  preference from `ChordSymbol::accidental()`, never by sniffing a display
+  string. The eight-note scales are still not letter-spelled, and
+  `docs/HANDOFF.md` has the measurement showing that is conventional rather
+  than derivable.
 - **A progression is a field on `DrillSet`, not a third type** —
   `progressionLength`, because the question has not changed: still *play this
   chord as this shape*, one at a time, marked as before. Only **`tasksWithin`**

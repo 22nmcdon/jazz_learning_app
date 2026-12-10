@@ -1668,6 +1668,57 @@ TEST ("the drill menu carries scale sets, and one call both marks and answers")
     CHECK (outside.find ("\"expectedName\":\"G\"") != std::string::npos);
 }
 
+/*  **A note is spelled by the scale it is read against, not by an accidental
+    picked for the whole reply.** Both halves of the bug this fixes are here: a
+    chromatic note named against the degree it displaced, and a scale whose
+    title and notes used to disagree on one line.
+*/
+TEST ("the drill spells a note the way the scale it is read against spells it")
+{
+    using namespace jazz::api;
+
+    /*  The raised 4th of C Ionian. `F#` because the F was what the cycle
+        wanted - a bare pitch class spelled flat would call it `Gb`, which is
+        what prompted this. */
+    const auto raised = drillScaleAttempt ("Ionian", 0, "", "ascending", "modes",
+                                           "60,62,64,66");
+
+    CHECK (raised.find ("\"playedName\":\"F#\"") != std::string::npos);
+    CHECK (raised.find ("\"expectedName\":\"F\"") != std::string::npos);
+    CHECK (raised.find ("\"inTheScale\":false") != std::string::npos);
+
+    /*  The same pitch class, named against a different degree. Played where a
+        G was wanted it is the flattened 5th, not the raised 4th - which is why
+        the rule is relative rather than a blanket choice of accidental. */
+    const auto lowered = drillScaleAttempt ("Ionian", 0, "", "ascending", "modes",
+                                            "60,62,64,65,66");
+
+    CHECK (lowered.find ("\"playedName\":\"Gb\"") != std::string::npos);
+    CHECK (lowered.find ("\"expectedName\":\"G\"") != std::string::npos);
+
+    /*  A chord-prompted task takes its spelling from the chord's own
+        `accidental()`, so an F#m7b5 is answered in sharps - title **and**
+        notes. The blues scale is the case that showed the split, because it
+        does not fit seven letters and so falls back to a plain name. */
+    const auto sharp = drillScaleAttempt ("", 0, "F#m7b5", "ascending", "everything", "");
+
+    CHECK (sharp.find ("\"F# Locrian natural 2\"") != std::string::npos);
+    CHECK (sharp.find ("\"F# Blues Scale\"") != std::string::npos);
+    CHECK (sharp.find ("[\"F#\",\"A\",\"B\",\"C\",\"C#\",\"E\"]") != std::string::npos);
+
+    //  And nothing in that reply is spelled the other way round any more.
+    CHECK (sharp.find ("\"Gb") == std::string::npos);
+
+    /*  The names come with the pitch class each belongs to, so a shell can
+        spell a run the same way without guessing the order. */
+    CHECK (sharp.find ("\"notePitches\":[") != std::string::npos);
+
+    //  A seven-note scale still derives its own letters: F# Locrian natural 2
+    //  calls its 6th G#, where a bare pitch class would say Ab.
+    CHECK (sharp.find ("\"G#\"") != std::string::npos);
+    CHECK (sharp.find ("\"Ab\"") == std::string::npos);
+}
+
 TEST ("a spotted substitution carries the other chord the notes spell")
 {
     using namespace jazz::api;

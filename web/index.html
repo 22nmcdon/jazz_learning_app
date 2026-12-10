@@ -2517,7 +2517,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
           <div class="menu-group">
             <span class="menu-title">About</span>
             <div class="colophon">
-              <span>Engine: <code>modules/core_engine</code> - 728 unit tests, no JUCE.</span>
+              <span>Engine: <code>modules/core_engine</code> - 731 unit tests, no JUCE.</span>
               <span id="colophonEngine"></span>
               <span id="colophonFraming"></span>
               <span id="colophonBuild"></span>
@@ -13031,7 +13031,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
         slipped run is progress and not a pass. */
     el.drillVerdict.classList.toggle("met", !!answer.played);
 
-    drawScaleRun(slips);
+    drawScaleRun(slips, leading);
 
     /*  The candidates still standing, when more than one is. Capped at the
         three the chord mode's finding row shows: a player mid-run reads one
@@ -13053,10 +13053,26 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
       above it is one note to the reading. `drill.run` is every key struck. So
       this walks the raw run keeping the same count the engine kept, and marks
       the notes whose counted position slipped. */
-  function drawScaleRun(slips) {
+  function drawScaleRun(slips, scale) {
     var slipped = {};
 
-    slips.forEach(function (one) { slipped[one.at] = true; });
+    slips.forEach(function (one) { slipped[one.at] = one; });
+
+    /*  **Spelled the way the scale spells it**, so the run cannot disagree with
+        the sentence above it - a verdict reading `F#` over a run reading `Gb`
+        was the whole complaint. The engine sends each of the scale's note names
+        beside the pitch class it belongs to, because guessing that mapping from
+        `cycle` would be wrong the moment the task asks for a descending run.
+
+        Feature-detected on the data: an engine that sends no `notePitches`
+        leaves this empty and every note falls back to the page's own name. */
+    var spelling = {};
+
+    if (scale && scale.notePitches && scale.notes) {
+      scale.notePitches.forEach(function (pitch, at) {
+        if (scale.notes[at]) spelling[pitch] = scale.notes[at];
+      });
+    }
 
     el.drillPlayed.textContent = "";
 
@@ -13071,9 +13087,16 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
 
       if (index > 0) el.drillPlayed.appendChild(document.createTextNode(" "));
 
+      /*  A slipped note is named by the engine, which spelled it against the
+          note it was played instead of; a note in the scale by the scale; and
+          anything else by the page, as before. The octave is the page's either
+          way - the engine deals in pitch classes. */
+      var slip = slipped[counted];
+      var name = slip ? slip.playedName : spelling[pitch];
+
       var span = document.createElement("span");
-      if (slipped[counted]) span.className = "slip";
-      span.textContent = noteName(note);
+      if (slip) span.className = "slip";
+      span.textContent = name ? name + (Math.floor(note / 12) - 1) : noteName(note);
       el.drillPlayed.appendChild(span);
     });
   }

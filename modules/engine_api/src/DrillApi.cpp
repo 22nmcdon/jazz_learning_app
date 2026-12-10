@@ -154,12 +154,19 @@ DrillTask taskFrom (const ChordSymbol& chord, VoicingType shape,
     and the answer said Gb. Measured on the chord-prompted set, where it was
     the one sharp chord of eight.
 
-    Read off the symbol's own spelling rather than from a new field, because
-    `ChordSymbol::toString` already remembers which one the player wrote.
+    Taken from `ChordSymbol::accidental()`, which is the field `toString` reads,
+    so the chord spells its scales the way the player wrote it. Nothing to
+    infer: an earlier version sniffed the prompt string for a '#', which is a
+    guess about a display string rather than an answer about a chord.
+
+    A task with no chord passes nothing, and `Scale::name`'s own default takes
+    over. **A seven-note scale would ignore a preference anyway** - its letters
+    are derived, not chosen - so this only ever steers the scales that fall back
+    to plain names.
 */
-std::string scaleNameFor (const Scale& scale, bool preferSharps)
+std::string scaleNameFor (const Scale& scale, std::optional<Accidental> preferred)
 {
-    return scale.name (preferSharps ? Accidental::sharps : Accidental::flats);
+    return scale.name (preferred.value_or (Accidental::flats));
 }
 
 /*  One scale, as both an answer and something to light up on a keyboard.
@@ -170,16 +177,35 @@ std::string scaleNameFor (const Scale& scale, bool preferSharps)
     `notes` is the ascending spelling, one letter per degree, which is how a
     musician reads it rather than how a keyboard lights it.
 */
-std::string scaleJson (const Scale& scale, bool preferSharps, ScaleDirection direction)
+std::string scaleJson (const Scale& scale, std::optional<Accidental> preferred,
+                       ScaleDirection direction)
 {
-    return "{\"name\":" + quoted (scaleNameFor (scale, preferSharps))
+    return "{\"name\":" + quoted (scaleNameFor (scale, preferred))
          + ",\"definition\":"
          + quoted (scale.definition != nullptr ? scale.definition->name : std::string())
          + ",\"tonic\":" + std::to_string (scale.tonic)
          + ",\"pass\":" + std::to_string (notesInOnePass (scale, direction))
-         + ",\"notes\":" + jsonArray (scale.noteNames(), [] (const std::string& note)
+         /*  **The same preference the title was given**, which is the whole of
+             the bug this fixes: these two used to be decided separately, so a
+             scale titled in sharps listed its notes in flats - "F# Blues Scale
+             - Gb A B C Db E" on one line. A seven-note scale ignores it and
+             spells itself, which is right and is why `noteNames` takes an
+             optional rather than an accidental. */
+         + ",\"notes\":" + jsonArray (scale.noteNames (preferred),
+                                      [] (const std::string& note)
            {
                return quoted (note);
+           })
+         /*  The pitch class each of those names belongs to, in the same order.
+             A shell drawing the notes somebody played needs to spell them the
+             way the scale does - otherwise a verdict saying `F#` sits above a
+             run reading `Gb` - and without this it would have to guess the
+             mapping from `cycle`, whose order follows the direction asked
+             rather than the degrees. */
+         + ",\"notePitches\":" + jsonArray (scale.pitchClasses(),
+                                            [] (PitchClass pitchClass)
+           {
+               return std::to_string (pitchClass);
            })
          + ",\"cycle\":" + jsonArray (expectedCycle (scale, direction),
                                       [] (PitchClass pitchClass)
@@ -547,7 +573,23 @@ std::string drillScaleAttempt (const char* scaleName, int tonic, const char* cho
     const auto acceptable = acceptableScalesFor (task, style);
     const auto played = parseNoteList (playedMidiCsv != nullptr ? playedMidiCsv : "");
     const auto reading = readScaleAttempt (acceptable, played, task.direction);
-    const auto preferSharps = task.prompt().find ('#') != std::string::npos;
+
+    /*  **Asked, not sniffed.** This used to read `prompt().find('#')`, which is
+        a guess about a display string; `ChordSymbol::accidental()` is the thing
+        `toString` itself uses, so a chord spells its scales the way the player
+        wrote it. A named-scale task has no chord and states no preference -
+        its own spelling already governs, and a seven-note scale would ignore
+        one anyway. */
+    const auto preferred = task.chord.has_value()
+                             ? std::optional<Accidental> (task.chord->accidental())
+                             : std::optional<Accidental>();
+
+    /*  The scale every note is named against: the one the reading leads with,
+        which is what the sentence is about. A note is spelled by the scale it
+        is being read against rather than by an accidental picked for the whole
+        reply - see `Scale::spell`. */
+    const Scale* against = ! reading.couldBe.empty() ? &reading.couldBe.front()
+                         : (! acceptable.empty() ? &acceptable.front() : nullptr);
 
     const auto direction = task.direction;
 
@@ -576,18 +618,28 @@ std::string drillScaleAttempt (const char* scaleName, int tonic, const char* cho
                      of order* instead of *that note is not in this scale* -
                      `Scale::contains`' answer, carried rather than recomputed. */
                  + ",\"slips\":" + jsonArray (reading.slips,
-                                              [preferSharps] (const ScaleSlip& slip)
+                                              [against, preferred] (const ScaleSlip& slip)
                    {
-                       const auto accidental = preferSharps ? Accidental::sharps
-                                                            : Accidental::flats;
+                       /*  **The played note is named against the note it was
+                           played instead of**, which is what makes a raised 4th
+                           read `F#` rather than `Gb`: it is spelled from the F
+                           the cycle wanted, not from an accidental chosen for
+                           the whole reply. */
+                       const auto playedName = against != nullptr
+                           ? against->spell (slip.played, slip.expected)
+                           : pitchClassName (slip.played,
+                                             preferred.value_or (Accidental::flats));
+
+                       const auto expectedName = against != nullptr
+                           ? against->spell (slip.expected)
+                           : pitchClassName (slip.expected,
+                                             preferred.value_or (Accidental::flats));
 
                        return "{\"at\":" + std::to_string (slip.at)
                             + ",\"played\":" + std::to_string (slip.played)
                             + ",\"expected\":" + std::to_string (slip.expected)
-                            + ",\"playedName\":"
-                            + quoted (pitchClassName (slip.played, accidental))
-                            + ",\"expectedName\":"
-                            + quoted (pitchClassName (slip.expected, accidental))
+                            + ",\"playedName\":" + quoted (playedName)
+                            + ",\"expectedName\":" + quoted (expectedName)
                             + ",\"inTheScale\":" + (slip.inTheScale ? "true" : "false")
                             + "}";
                    })
@@ -596,20 +648,24 @@ std::string drillScaleAttempt (const char* scaleName, int tonic, const char* cho
                    {
                        return std::to_string (pitchClass);
                    })
+                 /*  Spelled by the scale rather than by a bare pitch class, so
+                     the 6th of F# Locrian natural 2 comes back as `G#` and not
+                     as the `Ab` a pitch-class name gives it. */
                  + ",\"expectedNames\":" + jsonArray (reading.expectedNext,
-                                                      [preferSharps] (PitchClass pitchClass)
+                                                      [against, preferred] (PitchClass pitchClass)
                    {
-                       return quoted (pitchClassName (pitchClass, preferSharps
-                                                                     ? Accidental::sharps
-                                                                     : Accidental::flats));
+                       return quoted (against != nullptr
+                                        ? against->spell (pitchClass)
+                                        : pitchClassName (pitchClass,
+                                                          preferred.value_or (Accidental::flats)));
                    })
                  /*  **Never trimmed to one.** Several scales genuinely fit a
                      chord, and until a run has gone far enough several still
                      follow it - `ScaleReading`'s own rule. */
                  + ",\"couldBe\":" + jsonArray (reading.couldBe,
-                                                [preferSharps, direction] (const Scale& scale)
+                                                [preferred, direction] (const Scale& scale)
                    {
-                       return scaleJson (scale, preferSharps, direction);
+                       return scaleJson (scale, preferred, direction);
                    })
                  + ",\"offered\":" + std::to_string (acceptable.size()) + "}");
 }

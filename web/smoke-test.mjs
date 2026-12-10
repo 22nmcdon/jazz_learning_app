@@ -5014,7 +5014,34 @@ try {
           (await drills.locator("#drillVerdict").textContent()).trim() === "That is C Ionian."
             && (await drills.locator("#drillPlayed .slip").count()) === 0);
 
-    /*  Octave-blind: the same pitch classes an octave down still pass. An
+    /*  **Spelled by the scale, not by a default accidental.** Raise the 4th of
+        C Ionian and the sentence has to call it F# - the note is named against
+        the F the cycle wanted, where a bare pitch class spelled flat would say
+        Gb and read as a different degree entirely. The run readout has to
+        agree with the sentence above it, which is why the engine sends each
+        scale note beside the pitch class it belongs to.  */
+    await drills.locator("#clearKeys").click();
+
+    for (const note of [60, 62, 64, 66]) {
+      await drills.locator(`#keyboard .key[data-note="${note}"]`).click();
+    }
+
+    await drills.waitForFunction(
+      () => /is not in C Ionian/.test(document.querySelector("#drillVerdict").textContent),
+      null, { timeout: 15000 });
+
+    const spelled = (await drills.locator("#drillVerdict").textContent()).trim();
+
+    check(`a raised 4th is spelled against the degree it displaced (${spelled})`,
+          /^F# is not in C Ionian - F comes next\. 3 of 7\.$/.test(spelled));
+
+    const spelledRun = (await drills.locator("#drillPlayed").textContent()).trim();
+
+    check(`and the run agrees with it (${spelledRun})`, spelledRun === "C4 D4 E4 F#4");
+    check("with the note that is not in the scale marked",
+          (await drills.locator("#drillPlayed .slip").allTextContents()).join() === "F#4");
+
+        /*  Octave-blind: the same pitch classes an octave down still pass. An
         octave and not two, because the keyboard is drawn C3 to C5 by default
         and `ensureNotesVisible` widens it for notes the *page* puts there, not
         for a key a test wants to click - C2 simply is not in the document.  */

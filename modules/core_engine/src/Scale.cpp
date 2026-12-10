@@ -61,46 +61,68 @@ namespace
         }
     }
 
-    /** Spells a scale starting from a given letter, or nullopt if that letter
-        would need an accidental beyond a double sharp or double flat.
+    /*  A letter and a pitch make a name: the letter, plus however far the pitch
+        sits from that letter's natural. Empty when the gap is wider than a
+        double accidental, which no one writes.
+
+        **The one place a note name is built**, so a letter chosen for a degree
+        and a letter re-used to spell a chromatic note against that degree
+        cannot disagree about what the letter means.
     */
-    std::optional<std::vector<std::string>> spellFromLetter (const std::vector<PitchClass>& pitches,
-                                                             int tonicLetter,
-                                                             int& accidentalCount)
+    std::string spelled (int letter, PitchClass pitchClass)
     {
-        std::vector<std::string> names;
+        // Signed distance from the letter's natural pitch, in -6..5.
+        const auto offset = ((pitchClass - naturalPitchClasses[letter] + 18) % 12) - 6;
+
+        if (offset < -2 || offset > 2)
+            return {};
+
+        return std::string (1, letterNames[letter]) + accidentalSuffix (offset);
+    }
+
+    /** The letter per degree starting from a given letter, or nullopt if any of
+        them would need an accidental beyond a double sharp or double flat.
+    */
+    std::optional<std::vector<int>> lettersFrom (const std::vector<PitchClass>& pitches,
+                                                 int tonicLetter,
+                                                 int& accidentalCount)
+    {
+        std::vector<int> letters;
         accidentalCount = 0;
 
         for (std::size_t degree = 0; degree < pitches.size(); ++degree)
         {
             const auto letter = (tonicLetter + static_cast<int> (degree)) % 7;
-
-            // Signed distance from the letter's natural pitch, in -6..5.
             const auto offset = ((pitches[degree] - naturalPitchClasses[letter] + 18) % 12) - 6;
 
             if (offset < -2 || offset > 2)
                 return std::nullopt;
 
             accidentalCount += std::abs (offset);
-            names.push_back (std::string (1, letterNames[letter]) + accidentalSuffix (offset));
+            letters.push_back (letter);
         }
 
-        return names;
+        return letters;
     }
-}
 
-std::vector<std::string> Scale::noteNames() const
-{
-    const auto pitches = pitchClasses();
+    /*  Which letter names each degree, for a scale that fits seven of them.
+        Nothing for one that does not - pentatonics, whole tone, diminished,
+        bebop - which is what sends a caller to the accidental fallback.
 
-    if (definition == nullptr)
-        return {};
-
-    if (pitches.size() == 7)
+        **Letters rather than names**, because `spell` needs the letter a degree
+        was given in order to write a chromatic note against it. Returning
+        strings would mean taking them apart again, which is a second copy of
+        the rule in all but name.
+    */
+    std::optional<std::vector<int>> bestLetters (const std::vector<PitchClass>& pitches,
+                                                 PitchClass tonic)
     {
+        if (pitches.size() != 7)
+            return std::nullopt;
+
         // Try every letter that could name the tonic and keep the spelling with
         // the fewest accidentals - that is the one a musician would write.
-        std::optional<std::vector<std::string>> best;
+        std::optional<std::vector<int>> best;
         auto bestCount = std::numeric_limits<int>::max();
 
         for (auto letter = 0; letter < 7; ++letter)
@@ -112,29 +134,91 @@ std::vector<std::string> Scale::noteNames() const
 
             auto count = 0;
 
-            if (auto spelling = spellFromLetter (pitches, letter, count); spelling.has_value() && count < bestCount)
+            if (auto letters = lettersFrom (pitches, letter, count);
+                letters.has_value() && count < bestCount)
             {
                 bestCount = count;
-                best = std::move (spelling);
+                best = std::move (letters);
             }
         }
 
-        if (best.has_value())
-            return *best;
+        return best;
     }
 
-    // Symmetric, pentatonic and bebop scales do not fit seven letters: name
-    // them with whichever accidental suits the tonic.
-    const auto accidental = (tonic == 6 || tonic == 1 || tonic == 3 || tonic == 8 || tonic == 10)
-                                ? Accidental::flats
-                                : Accidental::sharps;
+    /*  Symmetric, pentatonic and bebop scales do not fit seven letters, so each
+        note is named plainly - with whichever accidental suits the tonic, unless
+        the caller says otherwise.
+    */
+    Accidental fallbackFor (PitchClass tonic)
+    {
+        return (tonic == 6 || tonic == 1 || tonic == 3 || tonic == 8 || tonic == 10)
+                   ? Accidental::flats
+                   : Accidental::sharps;
+    }
+}
 
+std::vector<std::string> Scale::noteNames (std::optional<Accidental> preferred) const
+{
+    if (definition == nullptr)
+        return {};
+
+    const auto pitches = pitchClasses();
     std::vector<std::string> names;
+
+    if (const auto letters = bestLetters (pitches, tonic))
+    {
+        for (std::size_t degree = 0; degree < pitches.size(); ++degree)
+            names.push_back (spelled ((*letters)[degree], pitches[degree]));
+
+        return names;
+    }
+
+    const auto accidental = preferred.value_or (fallbackFor (tonic));
 
     for (auto pitchClass : pitches)
         names.push_back (pitchClassName (pitchClass, accidental));
 
     return names;
+}
+
+std::string Scale::spell (PitchClass pitchClass, std::optional<PitchClass> insteadOf) const
+{
+    if (definition == nullptr)
+        return {};
+
+    const auto wanted = toPitchClass (pitchClass);
+    const auto pitches = pitchClasses();
+    const auto letters = bestLetters (pitches, tonic);
+
+    const auto degreeOf = [&pitches] (PitchClass note) -> std::optional<std::size_t>
+    {
+        for (std::size_t degree = 0; degree < pitches.size(); ++degree)
+            if (pitches[degree] == note)
+                return degree;
+
+        return std::nullopt;
+    };
+
+    //  1. In the scale: whatever this scale already calls it.
+    if (const auto degree = degreeOf (wanted))
+        return letters ? spelled ((*letters)[*degree], wanted)
+                       : pitchClassName (wanted, fallbackFor (tonic));
+
+    //  2. A semitone from the note it was played instead of, so it is named
+    //     against the degree it displaced: wanted F, played a semitone up, F#.
+    if (letters && insteadOf.has_value())
+    {
+        const auto target = toPitchClass (*insteadOf);
+        const auto step = (wanted - target + 12) % 12;
+
+        if (step == 1 || step == 11)
+            if (const auto degree = degreeOf (target))
+                if (auto name = spelled ((*letters)[*degree], wanted); ! name.empty())
+                    return name;
+    }
+
+    //  3. Neither: a plain name, spelled the way the fallback would.
+    return pitchClassName (wanted, fallbackFor (tonic));
 }
 
 bool Scale::contains (PitchClass pitchClass) const
