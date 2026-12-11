@@ -347,11 +347,17 @@ target-anchored rules addressable.
 **The finding that shaped the file: most inserts never look at the first
 chord.** `docs/research/TRANSITIONS.md` part two puts it as *"most single-chord
 inserts are pinned to the target and ignore the first chord"*, and it holds for
-eight of the ten devices. The honest name for most of what `transitionsBetween`
-does is *approaches to the target*. Two devices genuinely need both chords: the
-diminished passing chord, whose predicate is a whole tone between the roots,
-and the guard that stops a V being offered in front of a chord that already is
-one.
+fifteen of the seventeen devices. The honest name for most of what
+`transitionsBetween` does is *approaches to the target*. Only two spell a chord
+out of `from` at all: the diminished passing chord, whose predicate is a whole
+tone between the roots, and the augmented line, whose whole point is a bass
+that does not move. The guard that stops a V being offered in front of a chord
+that already is one reads `from` too, but it is a guard rather than a device.
+
+**The counts in this file are `TransitionTests`' sweep, not a reading of the
+source**, because they have gone stale twice: both this paragraph and the
+segmentation one below said "ten devices" for a while after gospel's five had
+made it fifteen. The sweep is the only thing that knows.
 
 **That guard was the one real bug, and a test caught it.** It compared roots
 only, so it suppressed `G7` in front of `Gm11 → Cmaj7` — where Gm11, G7,
@@ -433,8 +439,9 @@ A transition is several chords and `analyseVoicing` reads one attack, so
 something has to decide where one chord ended. Two findings made that much
 cheaper than expected.
 
-**Seven of the ten devices insert a single chord**, and for those the voicing
-under the hands *is* the gap. The common case needs no segmentation at all.
+**Seven of the seventeen devices need no segmentation** — six insert a single
+chord and one inserts nothing at all — and for those the voicing under the hands
+*is* the gap. Eight insert two chords and two insert three.
 
 **And the drill frame has no clock on purpose.** `applyFrame` stops the
 transport and hides the strip on the way in, because *a drill is one question
@@ -522,24 +529,49 @@ it led every pair and won every recognition tie. And both it and the 2-5 were
 dominants**, chromatic approaches" and both carry a dominant with two
 alterations. Three failures, one cause, and the sort order was right all along.
 
-### The sixth device, and why it is not here
+### The sixth device, and what had to be fixed before it could exist
 
-The **augmented line cliché** — `C → C+ → C6 → C7 → F`, the 5th climbing over a
-bass that never moves — belongs in that list and is absent for a reason that has
-nothing to do with gospel. **The voicing generator cannot voice an augmented
-triad.** `idiomaticVoicings (G+, rootlessLeftHand)` offers `B3 E4 A4`, and that
-E is in neither G augmented nor the whole-tone scale, so the round trip fails on
-it exactly as it should: the app would be offering a move it could not read
-back. A correctly played `G B Eb` scores 100, so nothing is wrong with the
-reading.
+The **augmented line cliché** — `C → C+ → C6 → C7 → F`, the 5th climbing
+`G–G♯–A–B♭` over a bass that never moves — belongs in that list and was absent
+for a reason that had nothing to do with gospel: **the voicing generator could
+not voice an augmented triad.** `idiomaticVoicings (G+, rootlessLeftHand)`
+offered `B3 E4 A4`, and that E is in neither G augmented nor the whole-tone
+scale, so the round trip rejected the device exactly as it should — the app
+would have been offering a move it could not read back. A correctly played
+`G B E♭` always scored 100, so nothing was ever wrong with the reading.
 
-`seventhOf` returning 9 for a chord with no seventh is the cause, and **returning
-8 instead is not the fix** — it duplicates the ♯5, and `C+` root position becomes
-`C3 Ab3 Ab4 E5`, twenty-eight semitones wide, which then misclassifies as a solo
-voicing and breaks the shape invariant. The real fix is every shape's use of
-that helper, which changes what the band plays. `docs/HANDOFF.md` carries the
-measurement; this file carries the device's absence so nobody adds it back
-without reading that first.
+**What the fix turned out to be is not what the absence note predicted**, and
+the difference is the lesson. The note blamed `seventhOf` returning 9 for a
+chord with no seventh and proposed that every shape honour `hasASeventhSlot`.
+Measured, that was both too narrow and too blunt. Too narrow because the sweep
+found **four** chords failing, not one — `C+`, `C7♯9`, `C7♭5` and `Cm7♭9`, 162
+of 2088 offered voicings — with a single cause: the generator picked its tensions from
+the symbol's extensions and never asked the scale the analyser judges them
+against. Too blunt because `hasASeventhSlot`'s own doc comment *defends* the
+colour a blanket guard would strip, the rootless 3-6-9 over a bare C being
+ordinary pianism.
+
+So the rule is **a tension takes the form the chord's own scale has**, which
+leaves the bare C alone — C Ionian holds both its A and its D, so the 3-6-9 is
+untouched — and empties the upper slot for a `C+`, whose whole-tone scale holds
+the 9th but has no 6th at all, so it comes back `E A♭ D` rather than `E A D`.
+On the altered dominants it gives the voicing a pianist actually plays: `B♭ E A♭`
+over a C7♯9 rather than `B♭ E A`.
+Only "returning 8 is not the fix" survived from the original note, and it is
+still true — it duplicates the ♯5, and `C+` root position came out twenty-eight
+semitones wide and misclassified as a *solo* voicing. The trap is now written
+into `upperSlotOf`'s comment rather than into a doc nobody reads first.
+
+**The device is one of only two in `Transitions.cpp` built from `from`.** The
+other fifteen are anchored on the target, because that is what most of them key
+on; this one cannot be, since the whole figure sits on the chord you are leaving
+and what makes it a *line* is that its root does not move. It is gated on the root
+rising a fourth, like gospel's other four, and additionally on `from` being
+majorish — the line starts by raising a major triad's fifth, and a minor or
+dominant chord has no such fifth to raise. Its family is `passingChord` and
+**not** `bassMotion`, which it sits beside and reads like: that family means
+"same harmony, different note underneath", and here the bass is the one thing
+that stays.
 
 ## The third question: a scale, and the order it is in
 

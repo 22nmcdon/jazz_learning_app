@@ -2,6 +2,7 @@
 #include "jazz/core/VoicingAnalyzer.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -477,6 +478,191 @@ TEST ("every voicing offered for a shape is read back as that shape")
                     CHECK_EQ (voicingTypeName (VoicingAnalyzer::classify (voicing, chord)),
                               voicingTypeName (entry.first));
     }
+}
+
+TEST ("every voicing offered passes the analyser's own reading of the chord")
+{
+    /*  The third invariant over this table, and the one the other two could not
+        see. "Reads back as that shape" asks whether the *shape* is right and
+        says nothing about the notes; "no stretch no hand has" asks about the
+        span. A voicing can satisfy both and still contain a note that is in
+        neither the chord nor the scale the chord implies - which is the one
+        thing the app must never offer, because `matchesChord` is what the
+        analyser then tells the player.
+
+        Measured before the fix, on this exact sweep: 162 of 2088 offered
+        voicings failed it, across four chords - `C+` 54, `C7#9` 30, `C7b5` 48,
+        `Cm7b9` 30. A `C+` was handed an A, the colour 6, which is ordinary over
+        a major triad and is in neither the chord nor the whole-tone scale a
+        `C+` reads against. `C7#9` was handed a natural 13th and `C7b5` a
+        natural 9th, neither of which the altered scale has; `Cm7b9` a natural
+        13th its C Phrygian does not have either. One cause: the generator chose
+        its tensions from the symbol's extensions and never asked the scale the
+        analyser would judge them by.
+
+        **The fourth chord is why this sweeps three anchors.** An earlier pass
+        at one anchor found three, not four: the solo shape's notes depend on
+        where its root lands, through `soloLeftHandPartner`, so a failure there
+        shows at some anchors and not others.
+
+        **Swept with the analyser's default options on purpose.**
+        `allowUnnamedTensions` defaults to on, which is the reading the engine
+        has to be able to satisfy - a strict reading filters its own examples
+        and is the player's choice, tested separately below.
+    */
+    const char* symbols[] = { "Cmaj7", "Dm7", "G7", "G7alt", "Cm7b5", "C7sus4",
+                              "Ebmaj7", "Am7", "F#7b9", "Bbm6", "CmMaj7", "Adim7",
+                              "C", "Cm", "C+", "Cdim", "Csus4", "C6", "Cm6",
+                              "C7#9", "C7b5", "C7b13", "Cm7b9", "Cmaj7#11",
+                              "G+", "Ab+" };
+
+    const VoicingType types[] = { VoicingType::shell, VoicingType::rootPosition,
+                                  VoicingType::rootlessLeftHand, VoicingType::twoHandedRootless,
+                                  VoicingType::solo, VoicingType::spread };
+
+    const VoicingAnalyzer analyzer;
+    auto offered = 0;
+
+    for (const auto* symbol : symbols)
+    {
+        const auto chord = chordFrom (symbol);
+
+        for (auto type : types)
+            for (auto anchor : { 48, 53, 57 })
+                for (auto density : { VoicingDensity::plain, VoicingDensity::rich })
+                    for (const auto& voicing : idiomaticVoicings (chord, type, anchor, density))
+                    {
+                        ++offered;
+                        const auto analysis = analyzer.analyse (voicing, chord);
+
+                        if (! analysis.matchesChord)
+                            std::printf ("        %s offered for %s: %s\n", voicing.describe().c_str(),
+                                         symbol, analysis.findings.empty()
+                                                     ? "" : analysis.findings.front().message.c_str());
+
+                        CHECK (analysis.matchesChord);
+                    }
+    }
+
+    CHECK (offered > 1000);   // the sweep is only worth anything if it swept
+}
+
+TEST ("the colour 6 over a plain triad survives, because that is what a player plays")
+{
+    /*  The behaviour a blunt version of the fix above would quietly delete, and
+        the reason `hasASeventhSlot` guards only two shapes rather than all of
+        them. A rootless 3-6-9 over a bare C is ordinary pianism: the A and the
+        D are not chord tones and are not meant to be, and C Ionian has both.
+
+        So "a tension must be in the chord's scale" is the rule, and "a voicing
+        contains only the chord's own notes" is not - the second would reject
+        this, and `docs/HANDOFF.md` proposed it.
+    */
+    const auto c = chordFrom ("C");
+    const auto rootless = idiomaticVoicings (c, VoicingType::rootlessLeftHand, 53);
+
+    CHECK (! rootless.empty());
+    CHECK (rootless.front().containsPitchClass (PitchClass { 4 }));    // E, the 3rd
+    CHECK (rootless.front().containsPitchClass (PitchClass { 9 }));    // A, the 6th
+    CHECK (rootless.front().containsPitchClass (PitchClass { 2 }));    // D, the 9th
+
+    //  And the 6th chord whose 6 is a real chord tone keeps it in every shape,
+    //  which is the case that makes this about the scale and not about triads.
+    for (const auto& voicing : idiomaticVoicings (chordFrom ("C6"), VoicingType::shell, 48))
+        CHECK (voicing.containsPitchClass (PitchClass { 9 }));
+}
+
+TEST ("an augmented triad is never handed the 6 its scale does not have")
+{
+    /*  The regression this names. `idiomaticVoicings (G+, rootlessLeftHand)`
+        offered `B3 E4 A4`: the E is the 6th of G, and G whole tone is
+        `G A B C# D# F` - no E anywhere. The analyser called it outside and the
+        band played it.
+
+        Checked in all twelve keys, because the generator works in offsets and a
+        bug in one key is a bug in all of them.
+    */
+    for (int root = 0; root < 12; ++root)
+    {
+        const auto chord = chordFrom (pitchClassName (toPitchClass (root)) + "+");
+        const auto sixth = toPitchClass (root + 9);
+
+        for (auto type : { VoicingType::rootPosition, VoicingType::rootlessLeftHand,
+                           VoicingType::twoHandedRootless, VoicingType::solo, VoicingType::spread })
+            for (auto density : { VoicingDensity::plain, VoicingDensity::rich })
+                for (const auto& voicing : idiomaticVoicings (chord, type, 53, density))
+                {
+                    CHECK (! voicing.containsPitchClass (sixth));
+
+                    //  And the #5 that makes it augmented is in every one of
+                    //  them: dropping the slot instead of filling it left the
+                    //  rootless A form two notes long and silent about it.
+                    CHECK (voicing.containsPitchClass (toPitchClass (root + 8)));
+                }
+    }
+}
+
+TEST ("an altered dominant takes the altered form of a tension, not the natural one")
+{
+    /*  The other two chords the sweep found, and the reason fixing the
+        augmented triad alone would have been a test documenting a bug. Both
+        read against the altered scale, which has no natural 9th and no natural
+        13th; the generator used to hand them both.
+
+        These are the voicings a pianist plays, so the fix is not merely
+        compliance: `Bb E Ab` over a C7#9 and `E Bb Db` over a C7b5.
+    */
+    const auto sharpNine = chordFrom ("C7#9");
+    const auto flatFive  = chordFrom ("C7b5");
+
+    //  The two rootless shapes, by the names the generator gives them: the A
+        //  form up from the 3rd, the B form up from the 7th. Which one carries
+        //  which tension differs, so a test that asks the wrong one proves
+        //  nothing - the first draft of this checked the A form for a b13 that
+        //  only the B form has a slot for.
+    const auto form = [] (const ChordSymbol& chord, std::size_t which)
+    {
+        const auto voicings = idiomaticVoicings (chord, VoicingType::rootlessLeftHand, 53);
+        CHECK (voicings.size() > which);
+        return voicings[which];
+    };
+
+    const auto aForm = [&form] (const ChordSymbol& chord) { return form (chord, 0); };
+    const auto bForm = [&form] (const ChordSymbol& chord) { return form (chord, 1); };
+
+    //  A natural 13th (A) over a C7#9, and a natural 9th (D) over a C7b5, are
+    //  the two notes that used to be offered and are outside the altered scale.
+    for (const auto& voicing : idiomaticVoicings (sharpNine, VoicingType::rootlessLeftHand, 53))
+        CHECK (! voicing.containsPitchClass (PitchClass { 9 }));
+
+    for (const auto& voicing : idiomaticVoicings (flatFive, VoicingType::rootlessLeftHand, 53))
+        CHECK (! voicing.containsPitchClass (PitchClass { 2 }));
+
+    //  The B form is the one with a 13th slot, so that is where the C7#9's
+    //  natural 13th was and where its flat 13th now is. The C7b5's 9th is in
+    //  the A form's own slot.
+    CHECK (bForm (sharpNine).containsPitchClass (PitchClass { 8 }));   // Ab, the b13
+    CHECK (aForm (flatFive).containsPitchClass (PitchClass { 1 }));    // Db, the b9
+
+    //  And the A form of a C7#9 keeps the sharp 9th the symbol asked for: that
+    //  half was never wrong, which is worth pinning beside the half that was.
+    CHECK (aForm (sharpNine).containsPitchClass (PitchClass { 3 }));   // Eb, the #9
+
+    //  **And it is not only the dominants.** `Cm7b9` reads against C Phrygian,
+    //  which has a flat 13th and no natural one, so it was handed the same
+    //  wrong note by the same rule - the fourth chord the sweep found, and one
+    //  an earlier pass at a single anchor missed.
+    const auto minorFlatNine = chordFrom ("Cm7b9");
+
+    for (const auto& voicing : idiomaticVoicings (minorFlatNine, VoicingType::rootlessLeftHand, 53))
+        CHECK (! voicing.containsPitchClass (PitchClass { 9 }));
+
+    CHECK (bForm (minorFlatNine).containsPitchClass (PitchClass { 8 }));       // Ab, the b13
+
+    //  A chord whose scale does hold the natural tension is untouched, which is
+    //  what keeps this a fix rather than a change of vocabulary.
+    CHECK (aForm (chordFrom ("Dm7")).containsPitchClass (PitchClass { 4 }));   // E, the 9th of D
+    CHECK (aForm (chordFrom ("G7")).containsPitchClass (PitchClass { 9 }));    // A, the 9th of G
 }
 
 TEST ("a shape a chord cannot be voiced in is offered nothing, not something else")

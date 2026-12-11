@@ -27,10 +27,33 @@ says so of itself — *"most of the collision analysis is pitch-class arithmetic
 of that kind needs no provenance, because it can be checked. Several were, and
 the results are below.
 
-**Nothing acts on any of it yet.** The transition trainer is stage nine of the
-drill plan and still open, deliberately: the styles are taken one at a time, each
-asked about first. So this file has no what-became-code table, and saying that
-plainly is better than leaving a reader to wonder.
+**Two of the six vocabularies act on it now, and the rest deliberately do not.**
+This preface said "nothing acts on any of it yet" for as long as that was true,
+and it stopped being true when the transition trainer shipped — bebop first,
+then gospel, with the styles taken one at a time and each asked about first.
+What is built from this file:
+
+- **Part two's predicates**, as `transitionsBetween`'s seventeen devices —
+  `Transitions.cpp` cites the report at each one, and the gospel section's
+  **augmented line cliché** (§ *Chromatic approach chords and augmented passing
+  chords*, and item 6 of its list) was the last of them to land. It arrived
+  late because the engine could not voice an augmented triad, which is a bug
+  this file predicted nothing about and `docs/DRILLS.md` records.
+- **The diminished partition rule**, checked over all 144 pairs and kept as
+  `diminishedRelationTo` — a theorem rather than a heuristic, which is what the
+  bar above means by *structurally derivable*.
+- **Part three's collision finding**, as `alsoSpells`: a measured 35 ties where
+  two devices name the same notes, which is the set part three said no source
+  enumerates.
+- **The `suspended`/`minorMajor` gap** part two left, as `canBeApproached`.
+
+What is **not** built, and is not merely unfinished: the four remaining hints —
+*classical*, *traditional harmony*, *jazzy* and the one-chord/two-chord
+split — because much of common-practice harmony turns out to be key-bound and a
+drill has no key. That is the entry in the table below rather than a gap in the
+research. Part three's wording for naming a device from a voicing is this
+project's own invention, since part three found no published pedagogy for it;
+the order it uses is a synthesis its own author graded as inference.
 
 ---
 

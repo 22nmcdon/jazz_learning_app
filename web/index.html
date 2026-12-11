@@ -2517,7 +2517,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
           <div class="menu-group">
             <span class="menu-title">About</span>
             <div class="colophon">
-              <span>Engine: <code>modules/core_engine</code> - 735 unit tests, no JUCE.</span>
+              <span>Engine: <code>modules/core_engine</code> - 739 unit tests, no JUCE.</span>
               <span id="colophonEngine"></span>
               <span id="colophonFraming"></span>
               <span id="colophonBuild"></span>
@@ -12648,10 +12648,11 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
       voicing and then mark it wrong. */
   /** The chords in the gap, as flat text the engine can read.
 
-      What is held counts as the last chord of the gap, so **the common case
-      needs no segmentation at all**: seven of the ten devices insert a single
-      chord, and for those the voicing under the hands *is* the answer. Only a
-      two-chord device needs `drill.gap`, which `#drillAddChord` fills - and
+      What is held counts as the last chord of the gap, so **a good many
+      devices need no segmentation at all**: of the engine's seventeen, six
+      insert a single chord and one inserts nothing, and for those the voicing
+      under the hands *is* the answer. Only a device inserting two or three
+      needs `drill.gap`, which `#drillAddChord` fills - and
       that is a press rather than a timing heuristic because segmenting a
       performance is a judgement about *when* and nothing here has a clock. The
       drill frame deliberately has none: `applyFrame` stops the transport on the

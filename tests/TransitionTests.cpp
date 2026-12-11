@@ -509,7 +509,7 @@ TEST ("transitions: every device the engine knows is reachable from the catalogu
         }
     }
 
-    CHECK (everyDevice.size() == 16);
+    CHECK (everyDevice.size() == 17);
 
     std::set<std::string> reachable;
 

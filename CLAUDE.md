@@ -519,22 +519,28 @@ re-plan something finished or assume something unfinished is done.
   set. The smoke test arms In time deliberately, because nothing shows the bug
   otherwise.
 - **Transitions** — done in core, the wire and the page; **bebop and gospel**,
-  and the next style is asked about first. `Transitions.h`, `drillTransitions`
-  on the wire, a set per style in the same *What to practise* picker.
+  seventeen devices, and the next style is asked about first. `Transitions.h`,
+  `drillTransitions` on the wire, a set per style in the same *What to practise*
+  picker.
   **A style's devices earn its row**, which is why `ReharmStyle::gospel` could
   be added at all: `quartal` and `brazilian` were *deleted* for being carried by
   one rule and none, and `ReharmonizerTests`' "every style in the menu has rules
   behind it" is the gate. **Gospel's 2-5 is its own rule beside bebop's ii-V,
   not a retag** — same roots, different chords (`Gm9 C7b9b13` against
   `Gm7 C7`), the relationship the two tritone/chromatic ii-Vs already have.
-  **Four of gospel's five are gated on the root interval**, so a vocabulary's
+  **Four of gospel's six are gated on the root interval**, so a vocabulary's
   devices do not appear where they would not work. Read
   `docs/DRILLS.md` before touching it. The rules: **most inserts never look at
-  the first chord** — eight of the ten are target-anchored, so the honest name
-  for most of it is *approaches to the target*, and only the diminished passing
-  chord and the already-there guard read `from`; **`common` survives every style
-  filter**, because it means *belongs to no vocabulary, offer it whatever was
-  asked for*, and filtering it out took the plain V out of the bebop set;
+  the first chord** — of the seventeen devices only **two** are built from it, so
+  the honest name for the rest is *approaches to the target*. Those two are the
+  diminished passing chord and the **augmented line**, the second because the
+  figure sits on the chord you are leaving and what makes it a line is that its
+  root does not move; the already-there guard reads `from` as well. **Every count
+  in this bullet is `TransitionTests`' own sweep**, which is the only thing that
+  knows them — this file said "ten devices" for four commits after gospel had
+  made it fifteen. **`common` survives every style filter**, because it means
+  *belongs to no vocabulary, offer it whatever was asked for*, and filtering it
+  out took the plain V out of the bebop set;
   **"already there" is root *and* quality**, since comparing roots alone
   suppressed `G7` in front of `Gm11 → Cmaj7`; and **marking is a naming, never a
   score** — `recogniseTransition` returns *every* surviving device and
@@ -697,10 +703,20 @@ that's easy to miss in review.
   `compStyles()` etc. come from the engine via `EngineApi`; never hardcode a
   copy in a shell — it will drift the first time the engine's catalogue changes.
   The same principle is why the rhythm grid has one doc, not three.
-- **`VoicingAnalyzerTests` holds two invariants that must hold after any change
+- **`VoicingAnalyzerTests` holds three invariants that must hold after any change
   to a voicing/shape table**: every voicing `idiomaticVoicings` offers must
-  classify as the type it was offered for, and none may exceed what one hand can
-  reach. Comping reuses these shapes — see `docs/COMPING.md`.
+  classify as the type it was offered for, none may exceed what one hand can
+  reach, and every one must **pass `matchesChord`**. The third is the one the
+  other two could not see: a voicing can get the shape and the span right and
+  still contain a note that is in neither the chord nor the scale the chord
+  implies, which is the one thing the app must never offer. So **a tension the
+  generator adds takes the form the chord's own scale has** — asked through the
+  same `ScaleSuggester::with (false, 1)` the analyser holds, or the two trade one
+  disagreement for another. What that rule is *not* is "only the chord's own
+  notes": a rootless 3-6-9 over a bare C is ordinary pianism, and the stronger
+  invariant `docs/HANDOFF.md` proposed would have rejected it. Comping reuses
+  these shapes, and `compingVoicing` calls `idiomaticVoicings` directly — see
+  `docs/COMPING.md`.
 - **A wider chord vocabulary is not automatically better** — `ChordIdentifier`
   scores every known name against the notes played, so a new name competes with
   all the rest. Check what a new name costs the chords that already resolve

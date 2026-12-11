@@ -153,55 +153,43 @@ someone takes it back.
 
 ## Not built
 
-**One unbuilt feature, which is the drill page's own stage nine** - then one
-unexamined symptom, and then the decisions. Everything else in this file is a
-loose end.
+**Nothing is unbuilt.** One unexamined symptom, then the decisions; everything
+else in this file is a loose end. The section stays because the heading is worth
+keeping honest: it has twice gone stale by describing as unbuilt something that
+had shipped two commits earlier.
 
-The last feature to go was **line suggestions** (`fdd19e0`, `95fc0b3`): solo
-practice writes a line now as well as reading one, and the dock button says
-*Show me a line* where it used to say *Which scale?*. What the design question
-turned out to need is in `docs/SOLO_PRACTICE.md`.
+The last feature to go was the **drill frame's stage nine**, and it went in
+three pieces rather than one: the transition trainer (`Transitions.h`), then the
+**scale and mode drills** (`ScalePractice.h`), then **progressions** as a field
+on `DrillSet` rather than a third type. All three come back on `drillSets`' own
+response and fill the one *What to practise* menu. `docs/DRILLS.md` has the
+reasoning; `docs/SOLO_PRACTICE.md` has line suggestions, which went just before
+them.
 
-- **The transition trainer, and the scale and progression drills beside it.**
-  The drill frame asks for a chord and a shape. Stage nine of the same plan
-  asks the other question: give the player **two** chords and have them find
-  the way from one to the other, with a hint that asks *which kind* of
-  transition is wanted - classical, jazzy, one chord, two chords, traditional
-  harmony, gospel. The owner's worked example is `Gm11 → Fm11` by way of
-  `C7♯9♯5`.
-  It belongs in core as `transitionsBetween`, and the reason is that its
-  **second caller is the reharmoniser**: nearly every device it needs is in
-  `Reharmonizer.cpp` already, asked as "what else could this bar be" rather
-  than "what goes in the gap". `docs/research/TRANSITIONS.md` has the research
-  in three parts, and in its preface the overlap written out row by row.
-  All four gaps the first part left are now answered, and three things in there
-  are ready to build against because they were checked rather than trusted: the
-  **diminished partition rule** (every diminished seventh has exactly one
-  relation to a given target, which is three lines of arithmetic), the **proof
-  that a rootless V7/subV7 shell can never be told apart** by the target chord,
-  and the finding that **most single-chord inserts ignore the first chord
-  entirely** - so the function is closer to `approachesTo (b)` than to
-  `transitionsBetween (a, b)`, with five genuinely two-chord devices beside it.
-  Two things to settle first, neither of them in any report: both reports work in
-  six quality families where `ChordQuality` has **eight**, leaving `suspended`
-  and `minorMajor` without predicates - and a sus target is common in exactly
-  the styles covered. And much of common-practice harmony turns out to be
-  key-bound, so the *classical* hint either needs an optional key on the task or
-  ships as the key-free subset.
-  **Bebop and gospel are built**, end to end (`Transitions.h`): `transitionsBetween` with
-  ten devices, the diminished partition theorem as `diminishedRelationTo`,
-  `canBeApproached` settling the `suspended`/`minorMajor` question above, the
-  two wire calls, the page, and the marking. `recogniseTransition` names what
-  was played in the gap and returns **every** surviving device, which is the
-  shape the tie-break entry below wants for the single-bar case.
+- **The transition trainer's remaining styles, which are a pause and not a
+  gap.** Stage nine asked for a hint naming *which kind* of transition is
+  wanted — classical, jazzy, one chord, two chords, traditional harmony,
+  gospel. **Bebop and gospel are built** end to end: `transitionsBetween` with
+  seventeen devices, the diminished partition theorem as `diminishedRelationTo`,
+  `canBeApproached` settling the `suspended`/`minorMajor` question the research
+  left open, the wire calls, the page, and the marking. `recogniseTransition`
+  names what was played in the gap and returns **every** surviving device.
+  The owner's worked example is answered to the chord: `transitionsBetween
+  (Gm11, Fm11)` offers `C7♯5♯9` as the *Altered dominant*, which is the
+  `C7♯9♯5` the example asked for, with seven other devices beside it.
+  What is left is the **next vocabulary, and the rule is that it is asked about
+  first** — a style earns its row by having devices behind it, which is what
+  `ReharmonizerTests`' "every style in the menu has rules behind it" gates and
+  why `quartal` and `brazilian` were deleted rather than kept. *Classical* in
+  particular is not simply more rules: much of common-practice harmony is
+  key-bound, so it needs either an optional key on the task or a key-free
+  subset, and that is a design question rather than a coding one.
   Still open, and worth revisiting against a real player:
   `docs/research/TRANSITIONS.md` part three found **no published pedagogy** for
   naming a device from a voicing without a key, so the wording of the feedback
   is this project's own invention and the order behind it - function, bass,
   defining tone, colour, register - is a synthesis its own author graded as
   inference.
-  The rest stays a note rather than a plan, and the way in is **a style at a
-  time, each asked about first**.
 
 - **Metronome jitter.** Not investigated. Every beat time is an origin plus a
   beat count at one spacing (see `CLAUDE.md`), so start by checking whether the
@@ -327,36 +315,41 @@ Small, verified, and none of them urgent.
   every target. `applySubstitution` must still pick one, because applying needs
   a choice even where naming does not.
 
-- **The voicing generator cannot voice an augmented triad**, and the gospel
-  work is what measured it. `idiomaticVoicings (G+, rootlessLeftHand)` offers
-  `B3 E4 A4` — an E that is in neither G augmented nor the whole-tone scale —
-  and `compingVoicing (G+)` has the same note, so the band plays it too.
-  `matchesChord` is **false** for both, which means the generator hands out a
-  voicing of a chord the analyser would then refuse. A correctly played
-  `G B Eb` scores 100, so the reading was never the problem.
-  **The cause** is `seventhOf` returning 9 for `SeventhType::none` — right for a
-  6th chord, where the 6 is a real chord tone, and wrong for anything else with
-  no seventh. `hasASeventhSlot` already answers `false` for an augmented triad,
-  but only `shell` and `rootPosition`'s **plain** path consult it;
-  `rootPosition`'s *rich* path, `rootlessLeftHand`, `solo` and `spread` all call
-  `seventhOf` regardless.
-  **Returning 8 is not the fix, and that was tried.** It duplicates the ♯5, so
-  `C+` root position becomes `C3 Ab3 Ab4 E5` — twenty-eight semitones wide,
-  which then classifies as a *solo* voicing and breaks
-  `VoicingAnalyzerTests`' "every voicing offered for a shape is read back as
-  that shape". An augmented triad has nothing legitimate for that slot at all:
-  not a 6th, which is outside it, and not the ♯5, which it already has.
-  So the fix is each shape honouring `hasASeventhSlot` the way two of them
-  already do — which changes what the band plays for augmented chords, and is
-  why it is an entry here rather than a line smuggled into a gospel commit.
-  **It is already costing something**: the augmented line cliché
-  (`C → C+ → C6 → C7 → F`) is a documented gospel device left out of
-  `Transitions.cpp` for this reason alone, and `docs/DRILLS.md` says so where
-  somebody would otherwise add it back.
-  Worth pairing with the stronger invariant that was planned and never written:
-  **every voicing offered contains only notes of the chord it was offered for.**
-  The existing sweep checks classification, not membership, which is why
-  `B3 E4 A4` has survived.
+- ~~**The voicing generator cannot voice an augmented triad.**~~ **Fixed, and
+  the sweep found it was never only the augmented triad.** The entry had
+  `idiomaticVoicings (G+, rootlessLeftHand)` offering `B3 E4 A4`, with an E in
+  neither G augmented nor the whole-tone scale, and `compingVoicing (G+)`
+  playing the same note. Both true. What was wrong was the diagnosis.
+  **Measured across the catalogue — 30 symbols × 6 shapes × 2 densities × 3
+  anchors — 162 of 2088 offered voicings failed `matchesChord`, and across
+  *four* chords:** `C+` (54), `C7♯9` (30), `C7♭5` (48), `Cm7♭9` (30). The
+  prediction that diminished triads would join them was wrong; `Cdim` and
+  `Cdim7` were clean. The fourth only appeared once the sweep ran three anchors
+  rather than one, because the solo shape's notes move with where its root
+  lands.
+  **One cause, and not the one this entry named.** The generator chose its
+  tensions from the symbol's extensions alone and never asked the scale the
+  analyser reads them against: `C+` reads against whole tone and was handed an
+  A; `C7♯9` and `C7♭5` read against altered and `Cm7♭9` against C Phrygian, and
+  all three were handed a natural tension that scale does not hold. So the fix
+  is `ninthOf`, `thirteenthOf` and the upper slot
+  each taking **the form of the tension the chord's own scale has**, built from
+  `ScaleSuggester::with (false, 1)` because that is the suggester
+  `VoicingAnalyzer` holds and a different one would trade one disagreement for
+  another. On the two altered dominants it gives *better* voicings rather than
+  merely compliant ones — `B♭ E A♭` over a C7♯9, `E B♭ D♭` over a C7♭5.
+  **Two of this entry's three proposals were wrong and are worth keeping as
+  that.** "Each shape honouring `hasASeventhSlot`" is too blunt: that function's
+  own doc comment defends the colour it would strip, since a rootless 3-6-9
+  over a bare C is ordinary pianism. And the stronger invariant proposed
+  here — *every voicing offered contains only notes of the chord it was offered
+  for* — **would fail that same defended behaviour**, because the A and the D
+  are not chord tones and are not meant to be. The invariant that went in is
+  the analyser's own test: every voicing offered **passes `matchesChord`**.
+  Only "returning 8 is not the fix" survived intact, and it was right twice:
+  the trap is still live, now written into `upperSlotOf`'s comment.
+  The augmented line cliché it said this was costing is in `Transitions.cpp`
+  now, as the eleventh device and the third that reads `from`.
 
 - **`ChordIdentifier::identify()` takes a voicing and nothing else.** It is the
   one place in the app that genuinely faces the F9sus4-or-Fm11 ambiguity, and

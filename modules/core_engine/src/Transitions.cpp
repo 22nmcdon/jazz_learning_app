@@ -41,6 +41,23 @@ namespace
         return ChordSymbol::build (root, ChordQuality::major, SeventhType::none);
     }
 
+    /*  The two chords in the middle of the augmented line cliche, and the only
+        place in this file that needs either. The 5th is raised, then it becomes
+        a 6th, which is why the first is a quality and the second an extension:
+        `C+` is a chord whose fifth has moved, `C6` is a major triad with a note
+        added on top.
+    */
+    ChordSymbol augmentedTriad (PitchClass root)
+    {
+        return ChordSymbol::build (root, ChordQuality::augmented, SeventhType::none);
+    }
+
+    ChordSymbol majorSixth (PitchClass root)
+    {
+        return ChordSymbol::build (root, ChordQuality::major, SeventhType::none,
+                                   { Extension::six });
+    }
+
     /*  A ninth on the minor, which is what separates gospel's ii from bebop's -
         see the 2-5 into the four below. */
     ChordSymbol minorNinth (PitchClass root)
@@ -438,22 +455,46 @@ std::vector<Transition> transitionsBetween (const ChordSymbol& from, const Chord
                ReharmStyle::gospel,
                SubstitutionFamily::passingChord });
 
-        /*  **The augmented line cliche is not here, and the reason is a bug
-            rather than a judgement.** The research writes it
+        /*  **The augmented line cliche, and one of only two devices in this
+            file whose chords are built from `from`.** The research writes it
             `C -> C+ -> C6 -> C7 -> F`: the 5th climbs G-G#-A-Bb over a bass
             that never moves, and by the end the chord has become the dominant
-            of where you are going. It belongs in this list.
+            of where you are going.
 
-            What stops it is that the voicing generator cannot voice an
-            augmented triad. `idiomaticVoicings (G+, rootlessLeftHand)` offers
-            `B3 E4 A4` - an E that is in neither G augmented nor the whole-tone
-            scale - so the round trip in `TransitionTests` fails on it, as it
-            should: the app would be offering a move it could not then read
-            back. A correctly played `G B Eb` scores 100, so nothing is wrong
-            with the reading.
+            Fifteen of the seventeen are anchored on the *target* - `target +
+            5`, `target + 9` and so on - because that is what the research
+            found most of them key on. This one cannot be: the whole figure
+            sits on the chord you are leaving, and what makes it a line is that
+            its root does not move. So it is built on `from.root()`, which only
+            the diminished passing chord does besides. Plenty of *gates* read
+            `from` - `upFrom` and `alreadyThere` both do - but that is asking
+            where you are coming from, not spelling a chord out of it.
 
-            Fixing it is a `Voicing.cpp` job of its own, not a line here, and
-            `docs/HANDOFF.md` carries the measurement. */
+            `isMajorish (from)` as well as the gate's own `isMajorish (to)`:
+            the line starts by raising a *major* triad's fifth, and a minor or
+            dominant chord has no such fifth to raise.
+
+            **It was absent until the voicing generator could voice an
+            augmented triad.** `idiomaticVoicings (G+, rootlessLeftHand)`
+            offered `B3 E4 A4` - an E in neither G augmented nor the whole-tone
+            scale - so the round trip rejected it, as it should. The generator
+            asks the chord's own scale for the form of a tension now, so `G+`
+            comes back `B Eb A` and the device round trips. */
+        if (isMajorish (from))
+            add ({ "The augmented line",
+                   { augmentedTriad (from.root()),
+                     majorSixth (from.root()),
+                     dominant (from.root()) },
+                   "The 5th climbs a semitone at a time over a bass that never moves, and by the "
+                   "last step the chord has turned into the dominant of " + to.toString() + ".",
+                   SubstitutionDifficulty::safe,
+                   ReharmStyle::gospel,
+                   //  **Not `bassMotion`**, which this sits next to and reads
+                   //  like: that family is "same harmony, different note
+                   //  underneath", and here the bass is the one thing that does
+                   //  not move. These are chords inserted on the way, which is
+                   //  `passingChord`'s own wording.
+                   SubstitutionFamily::passingChord });
     }
 
     /*  **Coming back the other way**, from a fourth above - the research's

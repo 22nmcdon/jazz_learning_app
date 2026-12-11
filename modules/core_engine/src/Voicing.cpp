@@ -1,7 +1,10 @@
 #include "jazz/core/Voicing.h"
 
+#include "jazz/core/ScaleSuggester.h"
+
 #include <algorithm>
 #include <cstdlib>
+#include <optional>
 
 namespace jazz::core
 {
@@ -106,12 +109,105 @@ namespace
         return std::find (extensions.begin(), extensions.end(), extension) != extensions.end();
     }
 
-    /** The chord's own ninth: altered if the symbol says so, natural otherwise. */
-    int ninthOf (const ChordSymbol& chord)
+    /** The notes the chord implies, as a pitch-class mask - or 0 for none.
+
+        **The generator has to ask the same question the analyser asks.** A
+        tension is only a tension *in* something: `VoicingAnalyzer` reads every
+        note that is not a chord tone against the chord's primary scale and
+        calls it outside if the scale does not have it. The generator used to
+        pick its ninths and thirteenths from the symbol's extensions alone and
+        never look at that scale, so the two disagreed - measured, 162 of 2088
+        offered voicings failed the analyser's own `matchesChord`, across four
+        chords. A `C+` was handed an A that is in neither the chord nor the
+        whole-tone scale. `C7#9` and `C7b5` read against the altered scale and
+        `Cm7b9` against C Phrygian, and all three were handed natural tensions
+        none of those scales contains.
+
+        **Built with the analyser's own options, not the defaults.** The mask
+        has to be the same mask or this trades one disagreement for another;
+        `ScaleSuggester::with (false, 1)` is what `VoicingAnalyzer` holds.
+    */
+    std::uint16_t scaleMaskFor (const ChordSymbol& chord)
+    {
+        const auto primary = ScaleSuggester { ScaleSuggester::with (false, 1) }
+                                 .primarySuggestionFor (chord);
+
+        return primary.scale.definition != nullptr ? primary.scale.pitchClassMask()
+                                                   : std::uint16_t { 0 };
+    }
+
+    /*  The generator, with the chord's scale handed in rather than looked up.
+
+        **`compingVoicing`'s search is why this exists.** Its sweep calls the
+        generator once per anchor per shape - dozens of times for one chord -
+        and the scale is the same every time, because the chord is. Measured on
+        the seeded path the band actually uses, looking it up inside each call
+        took one chord's voicing from 0.073 ms to 3.195 ms, a factor of 44. The
+        band books a bar ahead and synchronously, so that is paid where a
+        listener can hear it, and `docs/HANDOFF.md` already carries metronome
+        jitter as an unexamined symptom.
+
+        Asked once per search instead, it is 0.325 ms - and that is the floor
+        rather than the old number: one catalogue walk costs about 0.25 ms, so
+        the search itself is still the 0.073 ms it always was and everything
+        above it is the single lookup. Four voicings a bar at 0.33 ms is nothing
+        next to a bar; four at 3.2 ms is a tenth of a second of synchronous work
+        per bar, which is why this is worth an overload.
+
+        **There is no cheaper shortcut to take.** `primarySuggestionFor` ranks
+        the whole catalogue and does *not* always return the canonical scale for
+        the quality - a non-canonical scale rooted on the chord with no avoid
+        notes can outscore it - so a lookup table here could disagree with the
+        analyser, which is the one thing this whole mechanism exists to prevent.
+        Caching would mean shared mutable state in a layer that has none.
+    */
+    std::vector<Voicing> voicingsFor (const ChordSymbol& chord, VoicingType type, int anchorNote,
+                                      VoicingDensity density, std::uint16_t scaleMask);
+
+    /** Whether @p offset semitones above the root is a note the scale has.
+
+        With no scale to judge against nothing is judged: a chord the suggester
+        cannot place keeps whatever the symbol's own rules chose, which is the
+        behaviour every offset here had before there was a mask at all.
+    */
+    bool inScale (std::uint16_t scaleMask, const ChordSymbol& chord, int offset)
+    {
+        if (scaleMask == 0)
+            return true;
+
+        return (scaleMask & static_cast<std::uint16_t> (1u << toPitchClass (chord.root() + offset))) != 0;
+    }
+
+    /** The first of @p candidates the scale has, or the first of them if none.
+
+        The order is the preference: the plainest form of the tension first, so
+        a chord whose scale holds the natural one is voiced exactly as it was
+        before the scale was consulted.
+    */
+    int inScaleOrFirst (std::uint16_t scaleMask, const ChordSymbol& chord,
+                        std::initializer_list<int> candidates)
+    {
+        for (auto candidate : candidates)
+            if (inScale (scaleMask, chord, candidate))
+                return candidate;
+
+        return *candidates.begin();
+    }
+
+    /** The chord's own ninth: altered if the symbol says so, natural otherwise -
+        and failing that, whichever ninth the chord's scale actually has.
+
+        A `C7b5` reads against the altered scale, which has a flat and a sharp
+        ninth and no natural one, so the natural ninth the symbol did not ask
+        for and the scale does not hold becomes the flat ninth it does: `E Bb
+        Db` rather than `E Bb D`, which is also the voicing a pianist plays.
+    */
+    int ninthOf (const ChordSymbol& chord, std::uint16_t scaleMask)
     {
         if (has (chord, Extension::flatNine))  return 1;
         if (has (chord, Extension::sharpNine)) return 3;
-        return 2;
+
+        return inScaleOrFirst (scaleMask, chord, { 2, 1, 3 });
     }
 
     /** The chord's fifth, wherever the symbol has moved it to. */
@@ -128,7 +224,7 @@ namespace
         A chord built on a flat fifth has no natural thirteenth to take, so it
         takes the flat thirteenth that its scale does have.
     */
-    int thirteenthOf (const ChordSymbol& chord)
+    int thirteenthOf (const ChordSymbol& chord, std::uint16_t scaleMask)
     {
         if (has (chord, Extension::flatThirteen) || has (chord, Extension::sharpFive)) return 8;
         if (has (chord, Extension::thirteen) || has (chord, Extension::six))           return 9;
@@ -139,7 +235,10 @@ namespace
             || has (chord, Extension::flatFive))
             return 8;
 
-        return 9;
+        // A `C7#9` reads against the altered scale, which has no natural
+        // thirteenth: the flat one it does have is what the symbol's own rules
+        // above could not see, and `Bb E Ab` is the altered sound anyway.
+        return inScaleOrFirst (scaleMask, chord, { 9, 8 });
     }
 
     int thirdOf (const ChordSymbol& chord)
@@ -184,6 +283,72 @@ namespace
         return chord.seventh() != SeventhType::none
             || has (chord, Extension::six)
             || has (chord, Extension::thirteen);
+    }
+
+    /** What goes in a shape's upper slot, where a chord may have nothing for it.
+
+        Three cases, and the third is the one that needed the scale. A chord
+        with a seventh puts its seventh there. A 6th chord puts its 6 there,
+        which is a chord tone. **A triad puts a 6 there as colour** - the
+        rootless 3-6-9 over a bare C is ordinary pianism and the reason
+        `hasASeventhSlot` guards only the two shapes whose slot must hold a
+        chord tone - but a colour is only a colour if the chord's own scale has
+        it. Over a `C+` that 6 is an A, and the whole-tone scale a `C+` reads
+        against has no A: there the slot holds **nothing**, and the shapes come
+        back a note shorter rather than a note wrong.
+
+        It does not reach for the flat 13 instead. Over an augmented chord that
+        is the #5 the chord already has, and offering it as the upper slot is
+        how an earlier attempt at this broke: `stack` put the duplicate an
+        octave up and a `C+` root position came out twenty-eight semitones
+        wide, which then read as a *solo* voicing. The reach invariant caught
+        it, a long way from the mistake.
+    */
+    std::optional<int> upperSlotOf (const ChordSymbol& chord, std::uint16_t scaleMask)
+    {
+        if (chord.seventh() != SeventhType::none)
+            return seventhOf (chord);
+
+        if (has (chord, Extension::six) || has (chord, Extension::thirteen))
+            return 9;
+
+        if (inScale (scaleMask, chord, 9))
+            return 9;
+
+        return std::nullopt;
+    }
+
+    /** Drops the slots the chord had nothing to put in.
+
+        So a shape writes what it wants - `{ 0, third, upper, ninth }` - and the
+        upper slot simply vanishes where there is none, instead of every shape
+        growing its own guard.
+    */
+    std::vector<int> present (std::initializer_list<std::optional<int>> offsets)
+    {
+        std::vector<int> kept;
+
+        for (const auto& offset : offsets)
+            if (offset.has_value())
+                kept.push_back (*offset);
+
+        return kept;
+    }
+
+    /** The one note a solo left hand puts above the root it is holding down. */
+    int soloPartner (const ChordSymbol& chord, int rootNote, std::uint16_t scaleMask)
+    {
+        // A root and a seventh say the whole chord by themselves, so they are the
+        // first choice - but the pair turns to mud low down, where the ear wants a
+        // plain consonance instead. The interval opens out as the root descends.
+        if (rootNote >= 48)                     // C3 and above: the seventh sounds
+            if (const auto upper = upperSlotOf (chord, scaleMask))
+                return *upper;
+
+        if (rootNote >= 40)                     // E2 to B2: the fifth is still clear
+            return fifthOf (chord);
+
+        return semitonesPerOctave;              // below that, only the octave
     }
 
     /** Stacks the given root-relative offsets upwards, starting at @p anchorNote. */
@@ -451,13 +616,17 @@ namespace
                                     std::min (highestNote,
                                               naturalAnchorFor (VoicingType::twoHandedRootless)));
 
+        //  One chord, so one scale: see `voicingsFor`.
+        const auto scaleMask = scaleMaskFor (chord);
+
         // Nothing to lead from: the shape the suggester offers first, where it
         // naturally sits. That is the voicing the rest of the app would show for
         // this chord, and a tune should start on it rather than on whatever the
         // search happened to like.
         if (previousNotes.empty())
         {
-            const auto opening = idiomaticVoicings (chord, VoicingType::twoHandedRootless, home);
+            const auto opening = voicingsFor (chord, VoicingType::twoHandedRootless, home,
+                                              VoicingDensity::plain, scaleMask);
 
             for (const auto& candidate : opening)
                 if (! candidate.isEmpty()
@@ -515,8 +684,8 @@ namespace
                                    && shape.density == VoicingDensity::plain))
                     continue;
 
-                for (const auto& candidate : idiomaticVoicings (chord, shape.type, anchor,
-                                                                shape.density))
+                for (const auto& candidate : voicingsFor (chord, shape.type, anchor,
+                                                          shape.density, scaleMask))
                 {
                     if (candidate.isEmpty())
                         continue;
@@ -695,35 +864,37 @@ int naturalAnchorFor (VoicingType type)
 
 int soloLeftHandPartner (const ChordSymbol& chord, int rootNote)
 {
-    // A root and a seventh say the whole chord by themselves, so they are the
-    // first choice - but the pair turns to mud low down, where the ear wants a
-    // plain consonance instead. The interval opens out as the root descends.
-    if (rootNote >= 48)                     // C3 and above: the seventh sounds
-        return seventhOf (chord);
-
-    if (rootNote >= 40)                     // E2 to B2: the fifth is still clear
-        return fifthOf (chord);
-
-    return semitonesPerOctave;              // below that, only the octave
+    return soloPartner (chord, rootNote, scaleMaskFor (chord));
 }
 
 std::vector<Voicing> idiomaticVoicings (const ChordSymbol& chord, VoicingType type,
                                         int anchorNote, VoicingDensity density)
 {
+    // The one thing here that is not a comparison of integers, so every caller
+    // that asks for the same chord twice should hand it in instead - see
+    // `voicingsFor`, which is the overload `compingVoicing`'s sweep uses.
+    return voicingsFor (chord, type, anchorNote, density, scaleMaskFor (chord));
+}
+
+namespace
+{
+std::vector<Voicing> voicingsFor (const ChordSymbol& chord, VoicingType type,
+                                  int anchorNote, VoicingDensity density, std::uint16_t scaleMask)
+{
     const auto third = thirdOf (chord);
-    const auto seventh = seventhOf (chord);
-    const auto ninth = ninthOf (chord);
+    const auto upper = upperSlotOf (chord, scaleMask);
+    const auto ninth = ninthOf (chord, scaleMask);
     const auto fifth = fifthOf (chord);
-    const auto thirteenth = thirteenthOf (chord);
+    const auto thirteenth = thirteenthOf (chord, scaleMask);
     const auto rich = density == VoicingDensity::rich;
 
     std::vector<Voicing> voicings;
 
     // A 6th chord's seventh slot and its thirteenth are the same note, so the
     // shapes that ask for both fall back on the ninth for the colour.
-    const auto rootless = [&] (std::vector<int> offsets, std::size_t wanted)
+    const auto rootless = [&] (std::initializer_list<std::optional<int>> offsets, std::size_t wanted)
     {
-        return stack (chord, distinctOffsets (std::move (offsets), ninth, wanted), anchorNote);
+        return stack (chord, distinctOffsets (present (offsets), ninth, wanted), anchorNote);
     };
 
     switch (type)
@@ -742,8 +913,8 @@ std::vector<Voicing> idiomaticVoicings (const ChordSymbol& chord, VoicingType ty
             if (! hasASeventhSlot (chord))
                 break;
 
-            voicings.push_back (stack (chord, { 0, third, seventh }, anchorNote));
-            voicings.push_back (stack (chord, { 0, seventh, third }, anchorNote));
+            voicings.push_back (stack (chord, present ({ 0, third, upper }), anchorNote));
+            voicings.push_back (stack (chord, present ({ 0, upper, third }), anchorNote));
             break;
 
         case VoicingType::rootPosition:
@@ -751,8 +922,14 @@ std::vector<Voicing> idiomaticVoicings (const ChordSymbol& chord, VoicingType ty
             {
                 // Still the root in the bass with the chord above it, but the
                 // tensions take the places the plain tones were holding.
-                voicings.push_back (stack (chord, distinctOffsets ({ 0, third, seventh, ninth }, fifth, 4), anchorNote));
-                voicings.push_back (stack (chord, { 0, fifth, seventh, third }, anchorNote));
+                // The fifth steps into the upper slot rather than being left to
+                // `distinctOffsets`' filler, which appends: with the slot simply
+                // dropped, a `C+` came out C3 E3 D4 Ab4 - the #5 above the ninth,
+                // twenty semitones wide, and read as a *spread* voicing. Root
+                // position's shape is low-to-high chord tones, so a gap in the
+                // middle of it has to be filled where the gap is.
+                voicings.push_back (stack (chord, distinctOffsets ({ 0, third, upper.value_or (fifth), ninth }, fifth, 4), anchorNote));
+                voicings.push_back (stack (chord, present ({ 0, fifth, upper, third }), anchorNote));
                 break;
             }
 
@@ -767,20 +944,20 @@ std::vector<Voicing> idiomaticVoicings (const ChordSymbol& chord, VoicingType ty
                 break;
             }
 
-            voicings.push_back (stack (chord, { 0, third, fifth, seventh }, anchorNote));
-            voicings.push_back (stack (chord, { 0, third, fifth, seventh, ninth }, anchorNote));
+            voicings.push_back (stack (chord, present ({ 0, third, fifth, upper }), anchorNote));
+            voicings.push_back (stack (chord, present ({ 0, third, fifth, upper, ninth }), anchorNote));
             break;
 
         case VoicingType::spread:
             if (rich)
             {
-                voicings.push_back (spreadVoicing (chord, distinctOffsets ({ seventh, third, thirteenth, ninth }, fifth, 4), anchorNote));
-                voicings.push_back (spreadVoicing (chord, { third, seventh, ninth, fifth }, anchorNote));
+                voicings.push_back (spreadVoicing (chord, distinctOffsets (present ({ upper, third, thirteenth, ninth }), fifth, 4), anchorNote));
+                voicings.push_back (spreadVoicing (chord, present ({ third, upper, ninth, fifth }), anchorNote));
                 break;
             }
 
-            voicings.push_back (spreadVoicing (chord, { seventh, third, fifth }, anchorNote));
-            voicings.push_back (spreadVoicing (chord, { third, seventh, ninth }, anchorNote));
+            voicings.push_back (spreadVoicing (chord, distinctOffsets (present ({ upper, third, fifth }), fifth, 3), anchorNote));
+            voicings.push_back (spreadVoicing (chord, distinctOffsets (present ({ third, upper, ninth }), fifth, 3), anchorNote));
             break;
 
         case VoicingType::rootlessLeftHand:
@@ -792,28 +969,40 @@ std::vector<Voicing> idiomaticVoicings (const ChordSymbol& chord, VoicingType ty
                 // under one hand: the thirteenth goes below the seventh rather
                 // than on top of the ninth, where it would put the voicing out
                 // of reach.
-                voicings.push_back (rootless ({ third, thirteenth, seventh, ninth }, 4));
-                voicings.push_back (rootless ({ seventh, ninth, third, thirteenth }, 4));
+                voicings.push_back (rootless ({ third, thirteenth, upper, ninth }, 4));
+                voicings.push_back (rootless ({ upper, ninth, third, thirteenth }, 4));
                 break;
             }
 
             // The two shapes every other rootless voicing is built from: the A
             // form up from the 3rd, the B form up from the 7th.
-            voicings.push_back (rootless ({ third, seventh, ninth }, 3));
-            voicings.push_back (rootless ({ seventh, third, thirteenth }, 3));
+            //
+            // **A rootless shape's empty slot is filled, not dropped.** With no
+            // root in the voicing there are only three notes to begin with, so
+            // the A form of a `C+` came back `E D` - two notes, and silent about
+            // the one interval that makes the chord augmented. The fifth steps
+            // into the slot's own place, which here is the #5 itself. Measured,
+            // the augmented triad is the only chord in the catalogue that
+            // reaches this, in all twelve keys.
+            //
+            // The B form needs no such help: its slot is the *bottom* of the
+            // stack, so dropping it leaves the shape standing and the filler
+            // lands where it should.
+            voicings.push_back (rootless ({ third, upper.value_or (fifth), ninth }, 3));
+            voicings.push_back (rootless ({ upper, third, thirteenth }, 3));
             break;
 
         case VoicingType::twoHandedRootless:
             // Guide tones in the left hand, colour in the right.
             if (rich)
             {
-                voicings.push_back (twoHanded (chord, { third, seventh }, distinctOffsets ({ ninth, third, thirteenth }, fifth, 3), anchorNote));
-                voicings.push_back (twoHanded (chord, { seventh, third }, distinctOffsets ({ thirteenth, ninth, fifth }, third, 3), anchorNote));
+                voicings.push_back (twoHanded (chord, distinctOffsets (present ({ third, upper }), fifth, 2), distinctOffsets ({ ninth, third, thirteenth }, fifth, 3), anchorNote));
+                voicings.push_back (twoHanded (chord, distinctOffsets (present ({ upper, third }), fifth, 2), distinctOffsets ({ thirteenth, ninth, fifth }, third, 3), anchorNote));
                 break;
             }
 
-            voicings.push_back (twoHanded (chord, { third, seventh }, distinctOffsets ({ ninth, thirteenth }, fifth, 2), anchorNote));
-            voicings.push_back (twoHanded (chord, { seventh, third }, distinctOffsets ({ thirteenth, ninth }, fifth, 2), anchorNote));
+            voicings.push_back (twoHanded (chord, distinctOffsets (present ({ third, upper }), fifth, 2), distinctOffsets ({ ninth, thirteenth }, fifth, 2), anchorNote));
+            voicings.push_back (twoHanded (chord, distinctOffsets (present ({ upper, third }), fifth, 2), distinctOffsets ({ thirteenth, ninth }, fifth, 2), anchorNote));
             break;
 
         case VoicingType::solo:
@@ -823,17 +1012,18 @@ std::vector<Voicing> idiomaticVoicings (const ChordSymbol& chord, VoicingType ty
             // right hand says what the left could not: the guide tone it is
             // missing first, and the colour above that.
             const auto rootNote = rootAtOrAbove (chord, anchorNote);
-            const auto partner = soloLeftHandPartner (chord, rootNote);
-            const auto leftHandSaidTheSeventh = toPitchClass (partner) == toPitchClass (seventh);
+            const auto partner = soloPartner (chord, rootNote, scaleMask);
+            const auto leftHandSaidTheSeventh = upper.has_value()
+                                             && toPitchClass (partner) == toPitchClass (*upper);
 
             const auto colour = leftHandSaidTheSeventh
                               ? distinctOffsets ({ third, thirteenth, ninth }, fifth, 3)
-                              : distinctOffsets ({ third, seventh, ninth }, fifth, 3);
+                              : distinctOffsets (present ({ third, upper, ninth }), fifth, 3);
 
             // The other way round: the left hand states the root as a bare
             // octave, which is safe in any register, and hands the seventh over
             // to the right along with the rest of the colour.
-            const auto octaveColour = distinctOffsets ({ third, seventh, ninth }, fifth, 3);
+            const auto octaveColour = distinctOffsets (present ({ third, upper, ninth }), fifth, 3);
 
             if (rich)
             {
@@ -860,6 +1050,7 @@ std::vector<Voicing> idiomaticVoicings (const ChordSymbol& chord, VoicingType ty
 
     return voicings;
 }
+} // namespace
 
 //==============================================================================
 namespace

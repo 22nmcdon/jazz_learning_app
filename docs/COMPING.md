@@ -104,6 +104,24 @@ across an anchor window, scored by distance from `previousNotes`, tie-broken
 back to the natural anchor. Dm7 → G7 comes out F3 C4 E4 B4 into F3 B3 E4 A4:
 two notes held, two moved a semitone.
 
+**Sharing the shapes means sharing their fixes, and one changed what the band
+plays.** The generator used to choose a chord's tensions from the symbol's
+extensions without asking the scale `VoicingAnalyzer` judges them against, so
+162 of 2088 offered voicings contained a note the analyser called outside — and
+the band played every one of them. It asks now, which moves four chords:
+an augmented triad loses the 6 that whole tone does not have (`G+` comes back
+`B E♭ A`, not `B E A`), and `C7♯9`, `C7♭5` and `Cm7♭9` each take the form of
+the tension their own scale holds instead of the natural one. Nothing else
+moved, and a measured sweep is what says so rather than a reading of the code.
+
+**It also cost the band time, and that is why `compingVoicing`'s search hands
+the scale in.** The search calls the generator once per anchor per shape, so
+looking the scale up inside each call took one chord from 0.073 ms to 3.195 ms
+— paid synchronously, a bar ahead, where a listener could hear it. One lookup
+per search instead is 0.325 ms. The overload is file-local on purpose: the
+public `idiomaticVoicings` still asks for itself, because every other caller
+asks once.
+
 - **Voice leading alone drifts.** "Nearest voicing to the last one" has no
   opinion about register, so a progression that keeps rising takes the hands
   up with it until nobody actually comps there. The regression test for this
