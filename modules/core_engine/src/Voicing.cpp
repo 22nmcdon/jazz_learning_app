@@ -1,6 +1,7 @@
 #include "jazz/core/Voicing.h"
 
 #include "jazz/core/ScaleSuggester.h"
+#include "jazz/core/VoicingAnalyzer.h"   // the generator asks the analyser's own question
 
 #include <algorithm>
 #include <cstdlib>
@@ -162,7 +163,8 @@ namespace
         Caching would mean shared mutable state in a layer that has none.
     */
     std::vector<Voicing> voicingsFor (const ChordSymbol& chord, VoicingType type, int anchorNote,
-                                      VoicingDensity density, std::uint16_t scaleMask);
+                                      VoicingDensity density, std::uint16_t scaleMask,
+                                      int reachSemitones = oneHandByDefault);
 
     /** Whether @p offset semitones above the root is a note the scale has.
 
@@ -408,16 +410,70 @@ namespace
         above it. Starting the right hand any higher than that pushes a colour
         tone sitting just above the left hand up a whole octave.
     */
-    Voicing twoHanded (const ChordSymbol& chord, const std::vector<int>& leftHand,
-                       const std::vector<int>& rightHand, int anchorNote)
+    /** A lower group, an upper group placed from @p base up, as one voicing. */
+    Voicing joined (const ChordSymbol& chord, const std::vector<int>& lower,
+                    const std::vector<int>& upper, int anchorNote, int base)
     {
-        const auto left = stack (chord, leftHand, anchorNote);
-        const auto right = stack (chord, rightHand, left.highestNote() + 2);
+        const auto below = stack (chord, lower, anchorNote);
+        const auto above = stack (chord, upper, base);
 
-        auto notes = left.midiNotes;
-        notes.insert (notes.end(), right.midiNotes.begin(), right.midiNotes.end());
+        auto notes = below.midiNotes;
+        notes.insert (notes.end(), above.midiNotes.begin(), above.midiNotes.end());
 
         return Voicing::fromNotes (std::move (notes));
+    }
+
+    /** The same, with the upper group lifted until the whole voicing reads back
+        as the shape it is being built for.
+
+        **This asks `classify` rather than repeating its arithmetic**, for the
+        reason `scaleMaskFor` above asks the suggester: a generator that keeps
+        its own copy of the analyser's rule is a generator that can disagree
+        with it, and these two disagreeing is the one failure the whole
+        mechanism exists to prevent. Lifting one semitone at a time rather than
+        calculating a distance, because `stack` rounds each note up to the next
+        of its pitch class - raising the floor by five can move the stack by
+        nothing at all and then by an octave, so the distance is not arithmetic.
+
+        If nothing in two octaves reads back right, the unlifted shape is
+        returned: a voicing the player might not get credit for beats no
+        voicing at all, and the example filter in `VoicingAnalyzer` is what
+        stops it being offered under a name it does not answer to. */
+    Voicing spacedForTheHand (const ChordSymbol& chord, const std::vector<int>& lower,
+                              const std::vector<int>& upper, int anchorNote, int base,
+                              VoicingType shape, int reachSemitones)
+    {
+        auto unlifted = joined (chord, lower, upper, anchorNote, base);
+
+        if (VoicingAnalyzer::classify (unlifted, chord, reachSemitones) == shape)
+            return unlifted;
+
+        for (auto lift = 1; lift <= 2 * semitonesPerOctave; ++lift)
+        {
+            auto candidate = joined (chord, lower, upper, anchorNote, base + lift);
+
+            if (VoicingAnalyzer::classify (candidate, chord, reachSemitones) == shape)
+                return candidate;
+        }
+
+        return unlifted;
+    }
+
+    Voicing twoHanded (const ChordSymbol& chord, const std::vector<int>& leftHand,
+                       const std::vector<int>& rightHand, int anchorNote,
+                       int reachSemitones)
+    {
+        /*  A whole tone above the left hand is where the right hand goes, and
+            for the hand the engine assumes that is already two hands' worth -
+            these shapes span fifteen semitones and up. For a bigger hand it is
+            not, so the right hand goes further up until it is. The *internal*
+            span of each hand is untouched by a lift, which is what keeps "no
+            suggested voicing asks for a stretch no hand has" true. */
+        const auto left = stack (chord, leftHand, anchorNote);
+
+        return spacedForTheHand (chord, leftHand, rightHand, anchorNote,
+                                 left.highestNote() + 2,
+                                 VoicingType::twoHandedRootless, reachSemitones);
     }
 
     /** The root low, a partner the register can carry above it, and the colour
@@ -439,15 +495,17 @@ namespace
     /** One hand per octave: the root alone at the bottom, the rest well above
         it, which is what makes a voicing read as open rather than as a block.
     */
-    Voicing spreadVoicing (const ChordSymbol& chord, const std::vector<int>& upper, int anchorNote)
+    Voicing spreadVoicing (const ChordSymbol& chord, const std::vector<int>& upper,
+                           int anchorNote, int reachSemitones)
     {
+        //  An octave and a tone up is what makes this read as open rather than
+        //  as a block, and for a big enough hand it stops being enough - the
+        //  same lift as the two-handed shape, for the same reason.
         const auto root = rootAtOrAbove (chord, anchorNote);
-        const auto above = stack (chord, upper, root + semitonesPerOctave + 2);
 
-        std::vector<int> notes { root };
-        notes.insert (notes.end(), above.midiNotes.begin(), above.midiNotes.end());
-
-        return Voicing::fromNotes (std::move (notes));
+        return spacedForTheHand (chord, { 0 }, upper, root,
+                                 root + semitonesPerOctave + 2,
+                                 VoicingType::spread, reachSemitones);
     }
 }
 
@@ -868,18 +926,20 @@ int soloLeftHandPartner (const ChordSymbol& chord, int rootNote)
 }
 
 std::vector<Voicing> idiomaticVoicings (const ChordSymbol& chord, VoicingType type,
-                                        int anchorNote, VoicingDensity density)
+                                        int anchorNote, VoicingDensity density,
+                                        int reachSemitones)
 {
     // The one thing here that is not a comparison of integers, so every caller
     // that asks for the same chord twice should hand it in instead - see
     // `voicingsFor`, which is the overload `compingVoicing`'s sweep uses.
-    return voicingsFor (chord, type, anchorNote, density, scaleMaskFor (chord));
+    return voicingsFor (chord, type, anchorNote, density, scaleMaskFor (chord), reachSemitones);
 }
 
 namespace
 {
 std::vector<Voicing> voicingsFor (const ChordSymbol& chord, VoicingType type,
-                                  int anchorNote, VoicingDensity density, std::uint16_t scaleMask)
+                                  int anchorNote, VoicingDensity density, std::uint16_t scaleMask,
+                                  int reachSemitones)
 {
     const auto third = thirdOf (chord);
     const auto upper = upperSlotOf (chord, scaleMask);
@@ -951,13 +1011,13 @@ std::vector<Voicing> voicingsFor (const ChordSymbol& chord, VoicingType type,
         case VoicingType::spread:
             if (rich)
             {
-                voicings.push_back (spreadVoicing (chord, distinctOffsets (present ({ upper, third, thirteenth, ninth }), fifth, 4), anchorNote));
-                voicings.push_back (spreadVoicing (chord, present ({ third, upper, ninth, fifth }), anchorNote));
+                voicings.push_back (spreadVoicing (chord, distinctOffsets (present ({ upper, third, thirteenth, ninth }), fifth, 4), anchorNote, reachSemitones));
+                voicings.push_back (spreadVoicing (chord, present ({ third, upper, ninth, fifth }), anchorNote, reachSemitones));
                 break;
             }
 
-            voicings.push_back (spreadVoicing (chord, distinctOffsets (present ({ upper, third, fifth }), fifth, 3), anchorNote));
-            voicings.push_back (spreadVoicing (chord, distinctOffsets (present ({ third, upper, ninth }), fifth, 3), anchorNote));
+            voicings.push_back (spreadVoicing (chord, distinctOffsets (present ({ upper, third, fifth }), fifth, 3), anchorNote, reachSemitones));
+            voicings.push_back (spreadVoicing (chord, distinctOffsets (present ({ third, upper, ninth }), fifth, 3), anchorNote, reachSemitones));
             break;
 
         case VoicingType::rootlessLeftHand:
@@ -996,13 +1056,13 @@ std::vector<Voicing> voicingsFor (const ChordSymbol& chord, VoicingType type,
             // Guide tones in the left hand, colour in the right.
             if (rich)
             {
-                voicings.push_back (twoHanded (chord, distinctOffsets (present ({ third, upper }), fifth, 2), distinctOffsets ({ ninth, third, thirteenth }, fifth, 3), anchorNote));
-                voicings.push_back (twoHanded (chord, distinctOffsets (present ({ upper, third }), fifth, 2), distinctOffsets ({ thirteenth, ninth, fifth }, third, 3), anchorNote));
+                voicings.push_back (twoHanded (chord, distinctOffsets (present ({ third, upper }), fifth, 2), distinctOffsets ({ ninth, third, thirteenth }, fifth, 3), anchorNote, reachSemitones));
+                voicings.push_back (twoHanded (chord, distinctOffsets (present ({ upper, third }), fifth, 2), distinctOffsets ({ thirteenth, ninth, fifth }, third, 3), anchorNote, reachSemitones));
                 break;
             }
 
-            voicings.push_back (twoHanded (chord, distinctOffsets (present ({ third, upper }), fifth, 2), distinctOffsets ({ ninth, thirteenth }, fifth, 2), anchorNote));
-            voicings.push_back (twoHanded (chord, distinctOffsets (present ({ upper, third }), fifth, 2), distinctOffsets ({ thirteenth, ninth }, fifth, 2), anchorNote));
+            voicings.push_back (twoHanded (chord, distinctOffsets (present ({ third, upper }), fifth, 2), distinctOffsets ({ ninth, thirteenth }, fifth, 2), anchorNote, reachSemitones));
+            voicings.push_back (twoHanded (chord, distinctOffsets (present ({ upper, third }), fifth, 2), distinctOffsets ({ thirteenth, ninth }, fifth, 2), anchorNote, reachSemitones));
             break;
 
         case VoicingType::solo:

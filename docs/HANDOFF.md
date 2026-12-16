@@ -404,38 +404,49 @@ Small, verified, and none of them urgent.
   for because nothing has asked for it and a scoring loop inside the spelling
   check is easy to make unstable.
 
-- **Chord practice's reading does not know your reach, and it is not one more
-  parameter.** The hand you set under *Drills* reaches
-  `VoicingAnalyzer::classify` through a `DrillTask`, so a drill's "that is two
-  hands" is about your hands — but `analyseVoicing` on the wire has no reach
-  argument, so the same verdict over a chart is still given for the 9th the
-  engine assumes. This entry used to say it was one more argument on a call that
-  had just taken one. **Measured, it is not**, and the measurement is the reason
-  it is still here.
+- ~~**Chord practice's reading does not know your reach.**~~ **Done, and it was
+  not one more parameter.** This entry said it was one more argument on a call
+  that had just taken one. Measured, that would have broken the thing it was
+  meant to fix.
 
-  Chord practice's `matchesStyle` is strict `classify` equality against the
-  shape being practised (`VoicingAnalyzer.cpp`, `analysis.type == expected`),
-  and the examples beside it come straight out of `idiomaticVoicings`, which
-  does not know the reach. Hand the reach to `analyseVoicing` and the two
-  disagree: **15 of the 436 voicings the generator offers are marked the wrong
-  shape at a declared 10th, and 31 at a 12th** — fourteen of the fifteen being a
-  two-handed rootless voicing read as a one-hand one, which for a tenth it
-  honestly is. That is the app offering a voicing and then marking it wrong, the
-  exact failure both sweeps exist to prevent.
+  `matchesStyle` is strict `classify` equality against the shape being
+  practised, and the examples beside it came straight out of
+  `idiomaticVoicings`, which did not know the reach — so handing the reach to
+  `analyseVoicing` alone marked **15 of the 436 voicings the generator offers**
+  as the wrong shape at a declared 10th and **31 at a 12th**, all but one of
+  them a two-handed rootless voicing read as a one-hand one, which for a tenth
+  it honestly is. That is the app offering a voicing and then marking it wrong.
 
-  The drill frame does not have this bug at any reach — swept, 0 of its offered
-  examples rejected from 8 through 24 — because `meets` reads the symbol and the
-  shape's structure rather than comparing `classify` to a label. So the open
-  question is **which of the two is stale**: the generator, which names a shape
-  without knowing whose hands it is for, or the comparison, which asks a
-  hand-count question about a label the generator chose. Making the generator
-  reach-aware keeps `matchesStyle` as it is but moves the shapes the app
-  suggests, and `idiomaticVoicings` is the band's generator too — CLAUDE.md
-  fences `twoHandedReach` off from the player's reach for that reason. Making
-  the comparison structural follows what the drills already do but would put
-  that rule in two places, and the layering runs `Drill` → `VoicingAnalyzer`,
-  so the analyser cannot call `meets`. Neither is derivable from the rules as
-  written, which is why this is a question and not a task.
+  Worth keeping straight, because the first version of this entry had it
+  backwards: the drill frame escaped that at every reach **not** because `meets`
+  is structural — it ends in the same `classify (…) == task.shape` comparison —
+  but because `readDrill` **filters** its examples through `meets` before
+  showing them. `analyse` generated chord practice's at the same line and handed
+  them over unfiltered.
+
+  So three things, and the first is the one that does the work: the generator
+  takes the reach and spaces the shapes whose names are about hands until they
+  read back as themselves for the hand asked about (`spacedForTheHand`, which
+  asks `classify` rather than repeating its arithmetic); `analyse` filters what
+  it offers by the same comparison that produces the verdict, so the promise is
+  impossible to break rather than merely kept; and `analyseVoicing` takes the
+  reach, clamped by the `reachFrom` that moved to `Wire.h` for its second
+  caller. Swept at every reach the picker offers: **0 of 436 misread, 0 marked
+  the wrong shape**, where before it was 15 and 31. The band is untouched — the
+  parameter defaults, the unseeded `compingVoicing` passes none, and its
+  voicings are identical note for note.
+
+  Two limits, written down rather than discovered later. **Below a declared 12**
+  the sweep still misreads 23 of 436, and that is not the generator's to fix: a
+  rootless 3-7-9 cannot be made narrower than the chord's own notes, so a hand
+  too small for a shape is answered by `canBePlayed` not setting the task. 12 is
+  the smallest the picker offers. And **the page's probe for a stale engine
+  costs one call**, sent only when your reach is not the default, because at 14
+  an old engine and a new one give the same answer and there is nothing to tell
+  apart. What an older *wasm* engine does when handed a fifth argument was not
+  tested — this container has no Emscripten — so the probe treats a failed call
+  and a ninth-shaped answer alike, and either way the reach note withdraws its
+  claim rather than softening it.
 
 - **A typed chord is at the mercy of the keyboard's rollover.** Many membrane
   and laptop keyboards cannot register arbitrary three- and four-key

@@ -548,6 +548,109 @@ TEST ("every voicing offered for a shape is read back as that shape")
     }
 }
 
+TEST ("and still reads back as that shape for a hand that is not the default one")
+{
+    /*  The same sweep over the thing it never varied. Three of these shapes are
+        named for how many hands they take, and `classify` answers that about
+        the hand it is given - so asking only at the default was asking the one
+        question that happened to come out right. At a declared 10th, 15 of the
+        436 voicings offered came back as a different shape; at a 12th, 31, all
+        but one of them a two-handed rootless voicing read as a one-hand one,
+        which for a tenth it honestly was. The generator takes the reach now and
+        spaces those shapes for the hand asked about.
+
+        The five reaches are the ones the picker offers. Below them the shapes
+        are simply wider than the hand - a rootless 3-7-9 cannot be made
+        narrower than the chord's own notes - and that is answered by
+        `canBePlayed` not setting the task, not by the generator. */
+    const char* symbols[] = { "Cmaj7", "Dm7", "G7", "G7alt", "Cm7b5", "C7sus4",
+                              "Ebmaj7", "Am7", "F#7b9", "Bbm6", "CmMaj7", "Adim7",
+                              "C", "Cm", "C+", "Cdim", "Csus4", "C6", "Cm6" };
+
+    const std::pair<VoicingType, int> types[] = {
+        { VoicingType::shell,             48 },
+        { VoicingType::rootPosition,      48 },
+        { VoicingType::rootlessLeftHand,  53 },
+        { VoicingType::twoHandedRootless, 48 },
+        { VoicingType::solo,              40 },
+        { VoicingType::spread,            40 }
+    };
+
+    auto offered = 0;
+
+    for (auto reach : { 12, 14, 16, 17, 19 })
+        for (const auto* symbol : symbols)
+        {
+            const auto chord = chordFrom (symbol);
+
+            for (const auto& entry : types)
+                for (auto density : { VoicingDensity::plain, VoicingDensity::rich })
+                    for (const auto& voicing : idiomaticVoicings (chord, entry.first, entry.second,
+                                                                  density, reach))
+                    {
+                        ++offered;
+                        CHECK_EQ (voicingTypeName (VoicingAnalyzer::classify (voicing, chord, reach)),
+                                  voicingTypeName (entry.first));
+                    }
+        }
+
+    CHECK (offered > 2000);   // five reaches' worth, or it swept one by mistake
+}
+
+TEST ("chord practice never marks its own example the wrong shape")
+{
+    /*  The promise one layer up, and the one that actually reaches a player.
+        `matchesStyle` is strict equality against the shape being practised, and
+        the examples beside the verdict come from the same generator - so if the
+        two disagree the panel says "that is not a two-handed voicing" while
+        offering a voicing it would say the same thing about.
+
+        This asks it the way the page does: practise a shape, play the app's own
+        suggestion for it, and see whether it passes. Two things keep it true
+        and this row does not care which did the work - the generator spacing
+        for the hand, and `analyse` filtering what it offers by the same
+        comparison that produces the verdict. */
+    const char* symbols[] = { "Cmaj7", "Dm7", "G7", "G7alt", "Cm7b5", "C7sus4",
+                              "Ebmaj7", "Am7", "F#7b9", "Bbm6", "CmMaj7", "Adim7",
+                              "C", "Cm", "C+", "Cdim", "Csus4", "C6", "Cm6" };
+
+    const std::pair<VoicingType, int> types[] = {
+        { VoicingType::shell,             48 },
+        { VoicingType::rootPosition,      48 },
+        { VoicingType::rootlessLeftHand,  53 },
+        { VoicingType::twoHandedRootless, 48 },
+        { VoicingType::solo,              40 },
+        { VoicingType::spread,            40 }
+    };
+
+    auto played = 0;
+
+    for (auto reach : { 12, 14, 16, 17, 19 })
+        for (const auto* symbol : symbols)
+        {
+            const auto chord = chordFrom (symbol);
+
+            for (const auto& entry : types)
+            {
+                VoicingAnalyzer::Options options;
+                options.practiseType = entry.first;
+                options.reachSemitones = reach;
+
+                const VoicingAnalyzer analyzer { options };
+
+                for (auto density : { VoicingDensity::plain, VoicingDensity::rich })
+                    for (const auto& example : idiomaticVoicings (chord, entry.first, entry.second,
+                                                                  density, reach))
+                    {
+                        ++played;
+                        CHECK (analyzer.analyse (example, chord).matchesStyle);
+                    }
+            }
+        }
+
+    CHECK (played > 2000);
+}
+
 TEST ("every voicing offered passes the analyser's own reading of the chord")
 {
     /*  The third invariant over this table, and the one the other two could not

@@ -37,7 +37,8 @@ namespace jazz::api
     in one particular voicing shape.
 */
 std::string analyseVoicing (const char* symbol, const char* midiNotesCsv,
-                                            const char* practiseStyle, int allowExtraExtensions)
+                                            const char* practiseStyle, int allowExtraExtensions,
+                                            int reachSemitones)
 {
     const auto chord = ChordSymbol::parse (symbol != nullptr ? symbol : "");
 
@@ -49,6 +50,16 @@ std::string analyseVoicing (const char* symbol, const char* midiNotesCsv,
     VoicingAnalyzer::Options options;
     options.practiseType = practiseTypeFor (practiseStyle);
     options.allowUnnamedTensions = allowExtraExtensions != 0;
+
+    /*  **Whose hands the verdict is about.** "That is two hands" is not a fact
+        about four notes, it is a fact about four notes and a hand, and until
+        this argument existed the chart gave that verdict for the ninth the
+        engine assumes while a drill gave it for the hand the player stated.
+        Same page, same keyboard, two different answers to one question.
+
+        Clamped by `reachFrom` and not by a second copy of it, so a declared
+        tenth means here exactly what it means in `drillSets`. */
+    options.reachSemitones = reachFrom (reachSemitones);
 
     const VoicingAnalyzer analyzer { options };
     const auto analysis = analyzer.analyse (voicing, *chord);

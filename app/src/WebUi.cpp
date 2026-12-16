@@ -88,7 +88,7 @@ namespace
 
         if (name == "jazzAnalyseVoicing")
             return api::analyseVoicing (text (0).c_str(), text (1).c_str(), text (2).c_str(),
-                                        number (3));
+                                        number (3), number (4));
 
         if (name == "jazzExportIRealPro")
             return api::exportIRealPro (text (0).c_str(), text (1).c_str(),

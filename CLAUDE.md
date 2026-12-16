@@ -582,9 +582,21 @@ re-plan something finished or assume something unfinished is done.
   it was measured to turn 14 of the generator's own rich voicings into spread
   voicings for a declared octave. **A bigger hand must never take a task away
   from a smaller one**, which is `DrillTests`' invariant and how the one
-  unsatisfiable `Bb11` was found. The reach does **not** reach chord practice's
-  reading — see `docs/HANDOFF.md`, which has the measurement for why that is a
-  question rather than one more argument. See `docs/DRILLS.md`.
+  unsatisfiable `Bb11` was found.
+  **The reach reaches chord practice too, and that took the generator with it.**
+  `analyseVoicing` takes one — clamped by the `reachFrom` that moved to
+  `Wire.h` for its second caller, because a hand means one thing whichever
+  frame is asking. What it could not be is *only* that: `matchesStyle` is strict
+  `classify` equality against the shape being practised, so until
+  `idiomaticVoicings` took the reach as well the reading marked 15 of the 436
+  voicings it offers as the wrong shape at a declared 10th. So **the generator
+  spaces the shapes whose names are about hands** (`spacedForTheHand`), and it
+  **asks `classify` rather than repeating its arithmetic** — the same rule as
+  the scale mask beside it, for the same reason. **The band is untouched**: the
+  parameter defaults and the unseeded `compingVoicing` passes none. Below a
+  declared 12 the shapes are simply wider than the hand, which `canBePlayed`
+  answers by not setting the task — not something the generator can fix. See
+  `docs/DRILLS.md`.
 - **The page's layout** — done; the reasoning is in UI Conventions above. The
   rolling bar brings itself into view, which nothing on this page did for
   anything before.
@@ -715,10 +727,16 @@ that's easy to miss in review.
   `compStyles()` etc. come from the engine via `EngineApi`; never hardcode a
   copy in a shell — it will drift the first time the engine's catalogue changes.
   The same principle is why the rhythm grid has one doc, not three.
-- **`VoicingAnalyzerTests` holds three invariants that must hold after any change
+- **`VoicingAnalyzerTests` holds five invariants that must hold after any change
   to a voicing/shape table**: every voicing `idiomaticVoicings` offers must
   classify as the type it was offered for, none may exceed what one hand can
-  reach, and every one must **pass `matchesChord`**. The third is the one the
+  reach, every one must **pass `matchesChord`**, and the first of those must
+  hold **at every reach the picker offers** rather than only at the default —
+  with the fifth saying the same thing where a player meets it, that chord
+  practice never marks its own example the wrong shape. The last two are the
+  ones the default hid: three of the shapes are named for how many hands they
+  take, and `classify` answers that about the hand it is given, so asking only
+  at the default asked the one question that came out right. The third is the one the
   other two could not see: a voicing can get the shape and the span right and
   still contain a note that is in neither the chord nor the scale the chord
   implies, which is the one thing the app must never offer. So **a tension the

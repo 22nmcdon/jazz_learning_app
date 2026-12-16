@@ -2517,7 +2517,7 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
           <div class="menu-group">
             <span class="menu-title">About</span>
             <div class="colophon">
-              <span>Engine: <code>modules/core_engine</code> - 742 unit tests, no JUCE.</span>
+              <span>Engine: <code>modules/core_engine</code> - 744 unit tests, no JUCE.</span>
               <span id="colophonEngine"></span>
               <span id="colophonFraming"></span>
               <span id="colophonBuild"></span>
@@ -2957,9 +2957,15 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
                 <option value="17">An 11th</option>
                 <option value="19">A 12th</option>
               </select>
+              <!-- The second sentence is written from script, because it is a
+                   claim about the engine as well as about you: an engine
+                   cached from before `analyseVoicing` took a reach reads the
+                   chart for its assumed 9th whatever this says. See
+                   `askWhetherTheChartReadsYourReach`. -->
               <p class="menu-note" id="drillReachNote">A chord no hand of that size can play is
-                not set as an exercise. It also decides where one hand ends and two begin, which
-                is a fact about your hands rather than about the voicing.</p>
+                not set as an exercise. It also decides where one hand ends and two begin, in a
+                drill and over a chart alike, which is a fact about your hands rather than about
+                the voicing.</p>
             </div>
           </div>
 
@@ -5437,9 +5443,15 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     var askingAbout = chord + "|" + state.heldNotes.join(",");
     voicingQuestion.asked = askingAbout;
 
-    var result = await call("jazzAnalyseVoicing", ["string", "string", "string", "number"],
+    /*  The hand goes with the question. "That is two hands" is a fact about
+        these notes *and* a hand, and until this argument existed a drill said
+        it about yours while the chart said it about the 9th the engine
+        assumes - one keyboard, two answers. `drill.reach` is where the hand
+        lives because a hand is a fact about the player rather than about which
+        frame is showing. */
+    var result = await call("jazzAnalyseVoicing", ["string", "string", "string", "number", "number"],
                       [chord, state.heldNotes.join(","), state.style === "any" ? "" : state.style,
-                       state.allowExtensions ? 1 : 0]);
+                       state.allowExtensions ? 1 : 0, drill.reach]);
     if (result === null || !result.ok || voicingQuestion.asked !== askingAbout) return;
 
     el.verdict.textContent = result.summary;
@@ -12341,8 +12353,69 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     asking: "",        // the question outstanding, so a slow answer cannot win
     shownFor: "",      // which task the walk through the hints is on
     shownIndex: 0,
-    chartHead: null    // the tune's head, kept while the drills borrow it
+    chartHead: null,   // the tune's head, kept while the drills borrow it
+
+    /*  Whether the engine applies your reach to the *chart's* reading too.
+
+        `null` until asked, then true or false. `analyseVoicing` took a reach
+        without changing its name, so the boot check cannot see an engine that
+        predates it - and the symptom is not a missing feature, it is the panel
+        below claiming your hand decides where one hand ends and two begin over
+        a chart while the engine quietly answers for its assumed 9th. The claim
+        is what needs checking, so the data is what checks it.
+
+        Asked **only when you have changed your reach**, because at 14 there is
+        nothing to tell apart, and once per session. */
+    reachReadsTheChart: null
   };
+
+  /** One call that answers whether this engine reads a chart for your hand.
+
+      Four rootless notes whose gaps are all under a fifth, so the shape alone
+      cannot decide it and only the span can: `classify` calls that two hands
+      exactly while the span is wider than the declared reach. A span of 15 is
+      two hands at the assumed 9th and one hand from a declared 15 up; a span of
+      13 is one hand at the 9th and two for anything narrower. So the probe to
+      send is the one on your side of the default, and an engine that ignores
+      the reach answers for the 9th either way.
+  */
+  async function askWhetherTheChartReadsYourReach() {
+    if (drill.reachReadsTheChart !== null) return drill.reachReadsTheChart;
+
+    //  At the default there is nothing to tell apart: both engines agree.
+    if (drill.reach === 14) { drill.reachReadsTheChart = true; return true; }
+
+    var wider = drill.reach > 14;
+    var notes = wider ? "53,58,63,68" : "53,57,61,66";   // spans 15 and 13
+    var forTheNinth = wider ? "two-handed rootless voicing" : "rootless left-hand voicing";
+
+    var answer = await call("jazzAnalyseVoicing", ["string", "string", "string", "number", "number"],
+                            ["C7", notes, "", 1, drill.reach]);
+
+    drill.reachReadsTheChart = !!(answer && answer.ok && answer.voicingType !== forTheNinth);
+    return drill.reachReadsTheChart;
+  }
+
+  /** The reach note's second sentence, which is a claim about the engine too.
+
+      Said plainly when the engine reads the chart for your hand, and withdrawn
+      - not softened - when it does not: an engine cached from before
+      `analyseVoicing` took a reach still answers for its assumed 9th, and a
+      note saying otherwise would be the page lying about what it just did.
+  */
+  async function drawReachNote() {
+    var common = "A chord no hand of that size can play is not set as an exercise. ";
+    var both = "It also decides where one hand ends and two begin, in a drill and over a chart "
+             + "alike, which is a fact about your hands rather than about the voicing.";
+    var drillsOnly = "It also decides where one hand ends and two begin in a drill. The engine "
+                   + "this page is paired with is older than that reading over a chart, so there "
+                   + "it still answers for a 9th.";
+
+    el.drillReachNote.textContent = common + both;
+
+    if (await askWhetherTheChartReadsYourReach() === false)
+      el.drillReachNote.textContent = common + drillsOnly;
+  }
 
   /** Whether the chosen set asks for a transition rather than a voicing.
 
@@ -13316,6 +13389,13 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
       // typed into the store by hand - leaves the select showing nothing.
       // The number is still the one used; the picker shows the nearest it has.
       if (el.drillReach.value !== String(reach)) el.drillReach.value = "14";
+
+      /*  A recalled reach is a reach the engine has not been asked about yet,
+          and a recalled one is exactly the case the probe exists for: the
+          player set it in an earlier session and will not touch the picker
+          this time, so nothing else would ask. Not awaited - the note is the
+          only thing it writes. */
+      drawReachNote();
     }
 
     drill.loose = recallFlag("DrillLoose");
@@ -13354,6 +13434,11 @@ dialog::backdrop { background: rgba(36, 31, 29, 0.45); }
     // The catalogue depends on the reach, so it is asked again rather than
     // filtered here: which tasks a hand can play is the engine's answer.
     loadDrillSets(drill.set ? drill.set.key : "");
+
+    //  A different hand is a different question of the engine, so the answer
+    //  about whether it hears it is asked again too.
+    drill.reachReadsTheChart = null;
+    drawReachNote();
   });
 
   el.drillLoose.addEventListener("change", function () {

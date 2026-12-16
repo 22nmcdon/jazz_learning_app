@@ -94,11 +94,30 @@ enum class VoicingDensity
     @param anchorNote  the lowest note the voicing may use. For a solo voicing
                        this is where the left hand starts, and it decides what
                        the left hand can safely play: see soloLeftHandPartner.
+    @param reachSemitones  the hand these are for.
+
+    **Why a generator needs to know the hand at all**, since a shape is a shape:
+    because three of these shapes are named for how many hands they take, and
+    `VoicingAnalyzer::classify` answers that question about the hand it is
+    given. A two-handed rootless voicing built to sit a whole tone above the
+    left hand spans about fifteen semitones, which is two hands for a ninth and
+    **one** for a tenth - so for a player who declared a tenth the analyser read
+    the generator's own two-handed voicing as a one-hand one. Measured, 15 of
+    the 436 voicings this offers were marked the wrong shape at a declared 10th
+    and 31 at a 12th, which is the app offering a voicing and then marking it
+    wrong.
+
+    So the shapes whose names are about hands are spaced to still read back as
+    themselves for the hand asked about. It **defaults** to the one the engine
+    has always assumed, and the band's unseeded `compingVoicing` does not pass
+    one, so what a comper plays is unchanged - `Voicing.cpp`'s `twoHandedReach`
+    is still a layout width and still does not move with the player.
 */
 std::vector<Voicing> idiomaticVoicings (const ChordSymbol& chord,
                                         VoicingType type,
                                         int anchorNote = 53 /* F3 */,
-                                        VoicingDensity density = VoicingDensity::plain);
+                                        VoicingDensity density = VoicingDensity::plain,
+                                        int reachSemitones = oneHandByDefault);
 
 /** The voicing a comping piano plays for @p chord, having just played
     @p previousNotes.

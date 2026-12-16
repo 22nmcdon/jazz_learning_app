@@ -103,32 +103,10 @@ std::vector<Voicing> parseVoicingSequence (const std::string& text)
     return played;
 }
 
-/** A reach off the wire, made usable.
-
-    Zero or less means "the hand the engine assumes", which is what a shell
-    with no setting for it sends and what an older one effectively sent.
-
-    Anything else is **clamped rather than refused**, which is the opposite of
-    what `numberIn` does to a tick and right for the opposite reason: a tick of
-    900 is a message that did not mean what it says, while a reach is a
-    preference with no wrong answer, and a player who typed two semitones has
-    mistyped rather than broken anything.
-
-    The floor is deliberately **below any real hand** - a fourth - rather than
-    at the smallest plausible one. Clamping *upwards* is the dangerous
-    direction: it would hand somebody tasks their hand cannot do, which is the
-    exact failure `canBePlayed` exists to prevent. A floor of 5 keeps the
-    honest "this set is out of reach for you" answer reachable; an earlier
-    floor of 7 had quietly made it impossible to get, because 7 is also where
-    the rootless ii-V-I becomes playable.
-*/
-int reachFrom (int reachSemitones)
-{
-    if (reachSemitones <= 0)
-        return core::oneHandByDefault;
-
-    return std::max (5, std::min (24, reachSemitones));
-}
+/*  `reachFrom` moved to `Wire.h` when chord practice's reading started taking
+    a reach as well: two callers in two different files is that header's bar,
+    and a second copy of a clamp is how the drill frame and the chart come to
+    disagree about what a declared tenth means. */
 
 /** Everything a task needs, as the page sends it back. */
 DrillTask taskFrom (const ChordSymbol& chord, VoicingType shape,

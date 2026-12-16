@@ -65,9 +65,29 @@ std::string voicingFromShape (const char* symbol, const char* offsetsCsv, int an
                  This is a new argument on a call whose *name* has not changed,
                  so the boot check cannot see it - an older engine ignores it
                  and reads permissively, which is what it always did.
+    @param reachSemitones  the hand the verdict is about, clamped by
+                 `reachFrom`; zero means the one the engine assumes.
+
+                 **"That is two hands" is a fact about notes and a hand**, and
+                 three of the shapes this names are named for how many hands
+                 they take. The reach reached `classify` through a `DrillTask`
+                 long before it reached here, so a drill said "two hands" about
+                 the player's hands while the chart beside it said the same
+                 words about an assumed ninth.
+
+                 The boot check cannot see a new argument, and cannot see that
+                 this call's *answer* now depends on one either - so the page
+                 feature-detects the reach on the data, as the rule for a
+                 change that adds no call requires. What an older **wasm**
+                 engine does with a fifth argument was not tested here (this
+                 container has no Emscripten), so the page treats a failed
+                 probe and a ninth-shaped answer the same way: it withdraws
+                 the claim its reach note makes. In the app it is an ordinary
+                 defaulted argument and an older build simply reads for the
+                 ninth.
 */
 std::string analyseVoicing (const char* symbol, const char* midiNotesCsv, const char* practiseStyle,
-                            int allowExtraExtensions);
+                            int allowExtraExtensions, int reachSemitones = 0);
 std::string importIRealPro (const char* text);
 
 /** Writes the chart back out as an iReal Pro link.

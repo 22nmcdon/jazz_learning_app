@@ -104,10 +104,12 @@ JAZZ_EXPORT const char* jazzVoicingFromShape (const char* symbol, const char* of
 }
 
 JAZZ_EXPORT const char* jazzAnalyseVoicing (const char* symbol, const char* midiNotesCsv,
-                                            const char* practiseStyle, int allowExtraExtensions)
+                                            const char* practiseStyle, int allowExtraExtensions,
+                                            int reachSemitones)
 {
     return hold (jazz::api::analyseVoicing (orEmpty (symbol), orEmpty (midiNotesCsv),
-                                            orEmpty (practiseStyle), allowExtraExtensions));
+                                            orEmpty (practiseStyle), allowExtraExtensions,
+                                            reachSemitones));
 }
 
 JAZZ_EXPORT const char* jazzImportIRealPro (const char* text)

@@ -274,12 +274,75 @@ Three things it deliberately does not do.
   bounded by where a player puts their hands rather than by how far one hand
   stretches, and scaling it with hand size would change what the band plays on
   the strength of a guess.
+
+  **`idiomaticVoicings` taking a reach did not breach this**, which is worth
+  saying because it looks as though it might. The parameter defaults to the
+  hand the engine has always assumed and the unseeded `compingVoicing` passes
+  none, so what a comper plays is unchanged — checked note for note across
+  eight chords, `G+` and the altered dominants included. The seeded overload
+  costs 5.7% more (1.27 ms against 1.20 ms on this host, measured both sides):
+  one extra `classify` per generated voicing, which is what asking the analyser
+  instead of copying its rule costs.
 - **`classify` takes the reach as a defaulted argument**, so the callers with
   no player in mind — the line analyser reading a block chord inside a solo,
   and the tests — read exactly as they did. A negative control asserts that:
   over every voicing `idiomaticVoicings` offers for seven symbols in four
   shapes, a call naming no hand classifies identically to one naming the
   default.
+
+### Where the reach reaches, and why it could not stop at the drills
+
+It started here because this is where it also decides whether a task is *set*,
+and for a while the chart's reading was still given for the 9th the engine
+assumes — the same page saying "that is two hands" about your hands in one
+frame and about an assumed hand in the other. `analyseVoicing` takes a reach
+now, clamped by the `reachFrom` that moved to `Wire.h` when it got its second
+caller: a hand is one thing whichever frame is asking, and two copies of that
+clamp is how a declared tenth comes to mean two different things.
+
+**What that could not be is only a parameter**, which is the part worth
+reading before touching it. `matchesStyle` is strict `classify` equality
+against the shape being practised, and chord practice's examples come from the
+same generator — so passing the reach in alone marked **15 of the 436 voicings
+`idiomaticVoicings` offers** as the wrong shape at a declared 10th and **31 at
+a 12th**, all but one of them a two-handed rootless voicing read as a one-hand
+one, which for a tenth it honestly is. That is the app offering a voicing and
+then marking it wrong.
+
+The drill frame never had that at any reach, and **not** for the reason it
+first appears: `meets` ends in the same `classify (…) == task.shape`
+comparison. What saves it is that `readDrill` *filters* its examples through
+`meets` before showing them. `analyse` generated chord practice's at the same
+line and handed them over unfiltered.
+
+So the generator took the reach too, and the shapes whose names are about hands
+are spaced until they read back as themselves for the hand asked about —
+`spacedForTheHand`, which **asks `classify` rather than repeating its
+arithmetic**, for the reason `scaleMaskFor` asks the suggester: a generator
+holding its own copy of the analyser's rule is one that can disagree with it,
+and these two disagreeing is the failure the whole mechanism exists to prevent.
+It lifts one semitone at a time rather than computing a distance, because
+`stack` rounds each note up to the next of its pitch class, so raising the floor
+by five can move the stack by nothing and then by an octave. `analyse` filters
+what it offers by the comparison that produces the verdict as well, which is
+what makes the promise impossible to break rather than merely kept.
+
+Swept at every reach the picker offers: **0 of 436 misread and 0 marked the
+wrong shape**, against 15 and 31 before. Below a declared 12 the sweep still
+misreads 23, and that is not the generator's to fix — a rootless 3-7-9 cannot
+be made narrower than the chord's own notes, so a hand too small for a shape is
+answered by `canBePlayed` not setting the task. 12 is the smallest the picker
+offers.
+
+**The page had to feature-detect this on the data**, because `analyseVoicing`'s
+name did not change and the boot check tests only that a call exists. Nothing
+*vanishes* against a stale engine here — the reading is simply reach-blind, as
+it always was — so what needed checking was the claim the reach note makes.
+`askWhetherTheChartReadsYourReach` sends one voicing whose shape alone cannot
+settle it, picked from the side of the default your reach is on, and the note
+withdraws the claim rather than softening it when the engine answers for a 9th.
+One call, only when your reach is not 14, because at 14 there is nothing to
+tell apart.
 
 ### What it buys, measured
 

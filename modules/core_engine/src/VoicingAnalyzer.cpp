@@ -525,7 +525,37 @@ VoicingAnalysis VoicingAnalyzer::analyse (const Voicing& voicing, const ChordSym
         const auto anchor = voicing.lowestNote() > 0 && wanted != VoicingType::solo
                           ? voicing.lowestNote() : natural;
 
-        analysis.examples = idiomaticVoicings (chord, wanted, anchor);
+        analysis.examples = idiomaticVoicings (chord, wanted, anchor,
+                                               VoicingDensity::plain, options.reachSemitones);
+
+        /*  **And a reading must not suggest a shape it would call the wrong
+            shape**, which is the same rule one axis over and the one chord
+            practice did not have. Three of these shapes are named for how many
+            hands they take, so a player who declares a tenth is asking a
+            different question of the same notes: a two-handed rootless voicing
+            spaced for a ninth is one hand for them, and `matchesStyle` - strict
+            equality against the shape being practised - said so about the
+            generator's own answer. Measured before `idiomaticVoicings` took the
+            reach, 15 of the 436 voicings it offers were marked the wrong shape
+            at a declared 10th and 31 at a 12th.
+
+            The generator now spaces those shapes for the hand it is given, so
+            this filter should find nothing to drop. It is here because it is
+            the thing that makes it *impossible* rather than merely fixed - the
+            drill frame has had exactly this filter since its own sweep caught
+            the same failure, and chord practice reaching the same promise by a
+            different route is how the two drift apart. Same rule, one copy
+            each side of a layer that cannot be crossed the other way. */
+        if (options.practiseType.has_value())
+        {
+            std::vector<Voicing> rightShape;
+
+            for (auto& example : analysis.examples)
+                if (classify (example, chord, options.reachSemitones) == *options.practiseType)
+                    rightShape.push_back (std::move (example));
+
+            analysis.examples = std::move (rightShape);
+        }
 
         /*  **A strict reading must not suggest what it would reject.** The
             generator's base rootless shape is 3-7-9, and the 9th is a tension
