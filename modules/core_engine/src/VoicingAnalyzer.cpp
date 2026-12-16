@@ -52,6 +52,11 @@ VoicingType VoicingAnalyzer::classify (const Voicing& voicing, const ChordSymbol
         instead of in it, so the point at which it stops being root position and
         starts being spread was always further out. That gap is kept as it was
         and shifts with the reach; nothing here claims to have re-measured it.
+
+        What *has* been measured is its **limit**, at the solo gate below. The
+        allowance is one note's worth of slack - the root, sitting under a hand
+        holding three - so it stops applying at a fifth note. The argument
+        there says why, and what the sweep found.
     */
     const auto widerThanAHand = reachSemitones;
     const auto widerStill = reachSemitones + 5;
@@ -99,7 +104,34 @@ VoicingType VoicingAnalyzer::classify (const Voicing& voicing, const ChordSymbol
     // low down - the root with its fifth, seventh or octave - then a leap, then
     // the colour in the right hand. The leap is what tells it from a voicing
     // that merely happens to be wide.
-    if (bassIsRoot && voicing.size() >= 4 && voicing.spanInSemitones() > widerStill)
+    /*  **The five-semitone allowance is about one root sitting under the
+        chord, so it does not stretch to a fifth and sixth note.** A rooted
+        voicing is allowed to span `reach + 5` before it stops being one hand
+        because the root sits *below* the hand rather than in it - one note's
+        worth of slack. Nothing about that argument extends to a six-note
+        voicing: nobody plays six notes across 21 semitones with one hand at
+        any declared reach.
+
+        Measured, the case the handoff named: `Eb11` as `Eb Bb Db F Ab C` spans
+        21, so with the allowance alone it read as a solo voicing for a hand
+        that declared a ninth and as **root position** for one that declared a
+        tenth - the same six notes, the bigger hand, the more compact verdict.
+        `DrillTests` pins the reach in that row rather than inheriting the
+        default for exactly this reason.
+
+        So the gate opens on either count, and the second is about note count
+        rather than a bigger number - which is the whole point, since a bigger
+        number moves every other verdict with it. Swept over the generated
+        table at nine declared reaches this regresses nothing and improves two:
+        identical at 10, 12, 14, 15, 16, 17 and 18,
+        and at 20 and 24 it removes 4 and 72 voicings that were offered as solo
+        and read back as root position. It also retires the one task in
+        `drillSets()` - `Bb11` as a solo voicing - that `canBePlayed` called
+        impossible above a declared 20, for the same reason. */
+    const auto beyondOneHand = voicing.spanInSemitones() > widerStill
+                            || (voicing.size() >= 5 && voicing.spanInSemitones() > widerThanAHand);
+
+    if (bassIsRoot && voicing.size() >= 4 && beyondOneHand)
     {
         const auto leftHand = voicing.midiNotes[1] - voicing.midiNotes[0];
         const auto toTheRightHand = voicing.midiNotes[2] - voicing.midiNotes[1];

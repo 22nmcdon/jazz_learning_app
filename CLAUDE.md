@@ -571,8 +571,20 @@ re-plan something finished or assume something unfinished is done.
   `DrillTask` and `VoicingSearch` — and it is what tells one hand from two in
   `classify`. `Voicing.cpp`'s `twoHandedReach` is on the other side of that
   line: a two-handed **layout width**, bounded by where the arms go, so it does
-  not move with it and changing that would change what the band plays. See
-  `docs/DRILLS.md`.
+  not move with it and changing that would change what the band plays.
+  **The five-semitone allowance above the reach is one root's worth of slack,
+  so it stops at a fifth note.** A rooted voicing may span `reach + 5` before it
+  stops being one hand because the root sits *under* the hand rather than in it;
+  nothing in that argument extends to six notes, and applying it anyway read
+  `E♭ B♭ D♭ F A♭ C` as a solo voicing for a 9th and as **root position** for a
+  10th — the bigger hand, the more compact verdict. The limit is applied at the
+  solo gate and **nowhere else by analogy**: at the root-position boundary too
+  it was measured to turn 14 of the generator's own rich voicings into spread
+  voicings for a declared octave. **A bigger hand must never take a task away
+  from a smaller one**, which is `DrillTests`' invariant and how the one
+  unsatisfiable `Bb11` was found. The reach does **not** reach chord practice's
+  reading — see `docs/HANDOFF.md`, which has the measurement for why that is a
+  question rather than one more argument. See `docs/DRILLS.md`.
 - **The page's layout** — done; the reasoning is in UI Conventions above. The
   rolling bar brings itself into view, which nothing on this page did for
   anything before.

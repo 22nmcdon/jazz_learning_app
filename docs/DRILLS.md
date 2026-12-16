@@ -246,6 +246,28 @@ Three things it deliberately does not do.
   root position becomes *spread* was always further out than the point where a
   left hand becomes two hands. The gap moves with the reach; nothing here
   claims to have measured it afresh.
+
+  **Its limit was measured afterwards, and is the one thing here that did
+  move.** The allowance is *one root's* worth of slack, so it has no claim on a
+  fifth and sixth note: nobody holds six notes across 21 semitones in one hand
+  at any declared reach. Left applying at every note count, the dominant-11
+  voicing `E♭ B♭ D♭ F A♭ C` read as a solo voicing for a declared 9th and as
+  **root position** for a declared 10th — the bigger hand giving the more
+  compact verdict, which is the tell. So the solo gate now opens on either the
+  allowance *or* five notes past the hand itself, and `E♭ B♭ D♭ F A♭ C` reads as
+  solo at every reach below its own span. Swept over the generated table at nine
+  reaches it regresses nothing: identical at 10, 12, 14, 15, 16, 17 and 18, and
+  at 20 and 24 it removes 4 and 72 voicings that were offered as solo and read
+  back as root position.
+
+  **The limit is applied at that gate and nowhere else by analogy**, which is
+  the part worth keeping straight. The same argument would also say a five-note
+  voicing wider than the hand has stopped being *root position* — but applied
+  there too it turned 14 of the generator's own rich root-position voicings into
+  spread voicings for a declared octave, which is the app marking its own
+  examples wrong. So a five-note voicing past the hand reads as solo when it has
+  the solo *shape* (a left-hand pair, then a leap) and still as root position
+  when it does not. The leap was always what told those two apart.
 - **`Voicing.cpp`'s `twoHandedReach = 24` is left alone.** Its own comment says
   what it is: how far above its anchor a two-handed voicing reaches, used to
   widen the comping anchor sweep. That is a two-handed **layout width**,
@@ -287,6 +309,19 @@ exactly what two hands do.
 The dominant 11ths join the two-handed row for the same reason: a solo voicing
 puts a pair in each hand, so each half only has to hold two or three notes.
 Measured at 12, 14, 16 and 19 as well — four of four at every one.
+
+**And the row above 19 is where one of them was hiding.** The dominant 11ths
+were three of four, not four, from a declared 21 up: `B♭11` alone dropped out,
+because the five-semitone allowance let `classify` read the only voicing that
+satisfied it as root position once the hand was wide enough, so the task went
+from possible to impossible as the hand grew. 19 is the
+largest the picker offers and `reachFrom` clamps to 24, so a number the page
+cannot produce but the wire accepts went unmeasured. The fix above retired it,
+and the invariant that would have caught it is now in `DrillTests`: **a bigger
+hand never takes a task away from a smaller one.** It is stated as a relation
+rather than a count on purpose — "every task is possible" is false at a declared
+fourth and should be, because a hand too small for a shape is answered by not
+setting the task at all. Only the other direction is ever wrong.
 
 **And the honest conclusion: on today's catalogue the filter hides nothing.**
 Every task is playable from seven semitones up, so every real hand can play

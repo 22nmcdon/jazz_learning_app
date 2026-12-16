@@ -325,6 +325,40 @@ TEST ("every task in every set is satisfiable by the hand it names")
             CHECK (canBePlayed (task));
 }
 
+TEST ("a bigger hand never takes a task away from a smaller one")
+{
+    /*  The same promise over the thing that decides it, and as a *relation*
+        rather than a count, because "every task is possible" is false at a
+        declared fourth and should be: a hand too small for a shape is answered
+        by not setting the task at all. What must never happen is the other
+        direction - a task a smaller hand can do that a bigger hand cannot.
+
+        Asking at the default reach only is how exactly that stayed in the sets:
+        `Bb11` as a solo voicing was impossible for a hand declaring more than a
+        20, because the five-semitone allowance made `classify` read the offered
+        shape as root position once the hand was wide enough, and then nothing
+        satisfied the task. One task of 68, invisible to the row above, and at a
+        setting the picker does not list but `reachFrom` clamps to - which is
+        the reason to sweep the clamped range rather than the five on the menu.
+    */
+    for (const auto& set : drillSets())
+        for (auto task : set.tasks)
+        {
+            auto possibleYet = false;
+
+            for (auto reach = 5; reach <= 24; ++reach)
+            {
+                task.reachSemitones = reach;
+                const auto possible = canBePlayed (task);
+
+                if (possibleYet)
+                    CHECK (possible);
+
+                possibleYet = possibleYet || possible;
+            }
+        }
+}
+
 TEST ("a task no hand of that size can play is not offered")
 {
     /*  Measured, because a filter that never fires is indistinguishable from

@@ -151,6 +151,74 @@ TEST ("classifies the common voicing shapes")
     CHECK (VoicingAnalyzer::classify (Voicing::fromNotes ({}), cmaj7) == VoicingType::unknown);
 }
 
+TEST ("a bigger hand never makes a six-note voicing read as root position")
+{
+    /*  The declared reach moves two boundaries, and before this it moved them
+        both without limit. `Eb11` voiced as `Eb Bb Db F Ab C` is six notes
+        across 21 semitones - the shape a player actually holds for a dominant
+        11th, root and fifth in the left hand, the rest in the right. With the
+        five-semitone allowance applying at any note count it read as a solo
+        voicing for a hand that declared a ninth and as **root position** for
+        one that declared a tenth: the bigger hand, the more compact verdict,
+        for notes no hand of any size holds in one.
+
+        Swept over the reach rather than asked at the default, because the
+        default is the one setting at which it read correctly. */
+    const auto eb11 = chordFrom ("Eb11");
+    const auto voicing = Voicing::fromNotes ({ 51, 58, 61, 65, 68, 72 });
+
+    CHECK_EQ (voicing.spanInSemitones(), 21);
+
+    for (auto reach = 5; reach < voicing.spanInSemitones(); ++reach)
+        CHECK_EQ (voicingTypeName (VoicingAnalyzer::classify (voicing, eb11, reach)),
+                  voicingTypeName (VoicingType::solo));
+
+    /*  **And the boundary is the voicing's own span, which is the honest place
+        for it.** A hand that declares 21 semitones covers these notes, so root
+        position stops being the wrong answer and becomes a defensible one -
+        this is no longer the allowance speaking, it is the declared hand. The
+        picker tops out at a 12th (19), so nothing on the menu reaches it; the
+        row is here so the limit is written down rather than discovered. */
+    CHECK (VoicingAnalyzer::classify (voicing, eb11, 21) == VoicingType::rootPosition);
+}
+
+TEST ("the one-note allowance stops at the solo gate and nowhere else")
+{
+    /*  The bound of the rule above, which is narrower than the argument for it
+        and deliberately so. "A rooted voicing gets one note's worth of slack"
+        would also say that *any* five-note voicing wider than the hand has
+        stopped being root position - but applying it at the root-position
+        boundary as well was measured and rejected: it turned 14 of the rich
+        root-position voicings the generator offers into spread voicings for a
+        hand that declared an octave, which is the app marking its own examples
+        as the wrong shape. So the limit is applied where it was shown wrong and
+        not by analogy anywhere else.
+
+        What that leaves: a five-note voicing wider than the hand reads as solo
+        when it has the solo *shape* - a left-hand pair, then a leap - and still
+        as root position when it does not. The leap was always what told those
+        two apart; this row is here so the asymmetry is on purpose and stays
+        legible rather than looking like a miss. */
+    const auto c9 = chordFrom ("C9");
+
+    for (auto reach = 12; reach <= 24; ++reach)
+    {
+        //  Five notes spanning a semitone past the hand, with the leap: the
+        //  root, its fifth, then a jump to three notes of colour.
+        const auto withTheLeap = Voicing::fromNotes ({ 48, 55, 48 + reach - 2,
+                                                      48 + reach - 1, 48 + reach + 1 });
+        CHECK_EQ (voicingTypeName (VoicingAnalyzer::classify (withTheLeap, c9, reach)),
+                  voicingTypeName (VoicingType::solo));
+
+        //  Just as wide, just as many notes, no leap - the second note is a
+        //  minor third up, too close to be a left hand holding its own pair.
+        const auto blocked = Voicing::fromNotes ({ 48, 51, 48 + reach - 2,
+                                                  48 + reach - 1, 48 + reach + 1 });
+        CHECK_EQ (voicingTypeName (VoicingAnalyzer::classify (blocked, c9, reach)),
+                  voicingTypeName (VoicingType::rootPosition));
+    }
+}
+
 TEST ("suggests idiomatic voicings when the played one can be improved")
 {
     const VoicingAnalyzer analyzer;

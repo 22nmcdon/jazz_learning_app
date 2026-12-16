@@ -374,14 +374,16 @@ Small, verified, and none of them urgent.
   table the two `VoicingAnalyzerTests` invariants police, so it is a deliberate
   piece of work rather than a line.
 
-- **`classify`'s solo boundary stops being a proxy for "two hands" at a large
-  reach.** It is `reach + 5`, so a six-note voicing spanning 21 semitones reads
-  as `solo` at a declared ninth and as `rootPosition` at a declared tenth — even
-  though nobody plays six notes across 21 semitones with one hand. The case that
-  shows it is the dominant-11 voicing `E♭ B♭ D♭ F A♭ C`, which is why
-  `DrillTests.cpp` pins the reach in that row rather than inheriting the
-  default. The gate wants a second condition about note count, not a bigger
-  number.
+- ~~**`classify`'s solo boundary stops being a proxy for "two hands" at a large
+  reach.**~~ **Done.** The second condition this asked for is a note count, as
+  it guessed: the five-semitone allowance is one root's worth of slack, so it
+  stops applying once a fifth and sixth note are there. `E♭ B♭ D♭ F A♭ C` now
+  reads as `solo` at every reach below its own 21-semitone span, and the sweep
+  that found it regressed nothing — identical at 10 through 18 and strictly
+  better at 20 and 24. It also retired the one task in `drillSets()` that
+  `canBePlayed` called impossible above a declared 20, and `DrillTests` gained
+  the invariant that caught that: **a bigger hand never takes a task away from
+  a smaller one**.
 
 - **Two notation questions the omission research raised and nobody acted on.**
   Both are in `docs/research/OMISSION.md` with their evidence:
@@ -402,14 +404,38 @@ Small, verified, and none of them urgent.
   for because nothing has asked for it and a scoring loop inside the spelling
   check is easy to make unstable.
 
-- **Chord practice's reading does not know your reach.** The hand you set under
-  *Drills* reaches `VoicingAnalyzer::classify` through a `DrillTask`, so a
-  drill's "that is two hands" is about your hands — but `analyseVoicing` on the
-  wire has no reach argument, so the same verdict over a chart is still given
-  for the 9th the engine assumes. It is one more parameter on a call that has
-  just taken one, and the same feature-detection note applies. Left out
-  deliberately rather than missed: the reach was scoped to the drills, where it
-  also decides whether a task is set at all.
+- **Chord practice's reading does not know your reach, and it is not one more
+  parameter.** The hand you set under *Drills* reaches
+  `VoicingAnalyzer::classify` through a `DrillTask`, so a drill's "that is two
+  hands" is about your hands — but `analyseVoicing` on the wire has no reach
+  argument, so the same verdict over a chart is still given for the 9th the
+  engine assumes. This entry used to say it was one more argument on a call that
+  had just taken one. **Measured, it is not**, and the measurement is the reason
+  it is still here.
+
+  Chord practice's `matchesStyle` is strict `classify` equality against the
+  shape being practised (`VoicingAnalyzer.cpp`, `analysis.type == expected`),
+  and the examples beside it come straight out of `idiomaticVoicings`, which
+  does not know the reach. Hand the reach to `analyseVoicing` and the two
+  disagree: **15 of the 436 voicings the generator offers are marked the wrong
+  shape at a declared 10th, and 31 at a 12th** — fourteen of the fifteen being a
+  two-handed rootless voicing read as a one-hand one, which for a tenth it
+  honestly is. That is the app offering a voicing and then marking it wrong, the
+  exact failure both sweeps exist to prevent.
+
+  The drill frame does not have this bug at any reach — swept, 0 of its offered
+  examples rejected from 8 through 24 — because `meets` reads the symbol and the
+  shape's structure rather than comparing `classify` to a label. So the open
+  question is **which of the two is stale**: the generator, which names a shape
+  without knowing whose hands it is for, or the comparison, which asks a
+  hand-count question about a label the generator chose. Making the generator
+  reach-aware keeps `matchesStyle` as it is but moves the shapes the app
+  suggests, and `idiomaticVoicings` is the band's generator too — CLAUDE.md
+  fences `twoHandedReach` off from the player's reach for that reason. Making
+  the comparison structural follows what the drills already do but would put
+  that rule in two places, and the layering runs `Drill` → `VoicingAnalyzer`,
+  so the analyser cannot call `meets`. Neither is derivable from the rules as
+  written, which is why this is a question and not a task.
 
 - **A typed chord is at the mercy of the keyboard's rollover.** Many membrane
   and laptop keyboards cannot register arbitrary three- and four-key
